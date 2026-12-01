@@ -1,0 +1,569 @@
+PART 8 — GAMEPLAY SYSTEMS: SURVIVAL, GATHERING, MINING, EXPLORATION & COMBAT
+Version: Architecture specification
+Status: Design specification — implementation and server verification are still required
+
+1. PURPOSE
+
+This part defines the agent-level gameplay systems that turn the runtime, decision engine, module system, and Minecraft client adapter from Parts 1, 4, and 5 into useful in-world behavior.
+
+The systems covered here are:
+- Survival and emergency response.
+- Resource gathering.
+- Mining.
+- Exploration and navigation objectives.
+- Combat and threat response.
+- Inventory, equipment, and crafting support shared by those systems.
+
+These are gameplay capabilities owned by an individual Agent. They may request help from a Group or Hive, but they do not own global coordination, group tactics, task assignment, or cross-agent resource transfer. Those responsibilities are defined in Parts 2 and 6 and specialized for gameplay in Part 9.
+
+This document is a design contract, not evidence that every feature already exists or works. Each capability must move through the maturity stages in Part 7 before being treated as implemented.
+
+2. DESIGN BOUNDARIES
+
+2.1 Runtime Ownership
+
+Gameplay modules run inside the Agent Runtime. They must:
+1. Consume a bounded and timestamped perception snapshot.
+2. Read the Agent's current task, capabilities, policy, and local state.
+3. Propose typed goals or actions through the Decision Engine.
+4. Use the official Action lifecycle and Action Executor from Part 5.
+5. Accept cancellation, timeout, pause, and emergency-stop signals.
+6. Publish results and evidence as structured events.
+7. Preserve enough state to resume safely or report why resumption is unsafe.
+
+A gameplay module must never call the Minecraft client library directly, mutate the authoritative task owner, or bypass the Safety Gate.
+
+2.2 Separation of Responsibilities
+
+- Perception reports what the client observed.
+- Local State maintains the Agent's current world and inventory belief.
+- Gameplay modules define domain goals and constraints.
+- Decision Engine selects among eligible goals and actions.
+- Safety Gate authorizes, rejects, defers, or requests approval.
+- Action Executor performs the approved operation.
+- Client Adapter translates the operation into Minecraft protocol/library calls.
+- Hive and Group systems coordinate work across Agents.
+
+No module may silently combine all of these responsibilities.
+
+2.3 Deterministic Core
+
+The first usable gameplay implementation must work without an LLM or VLM. LLM output may propose a high-level plan, explain a choice, or suggest an alternative. It must not:
+- Issue raw client commands.
+- Select arbitrary coordinates without validation.
+- Override a risk limit or permission.
+- Declare an unobserved block, entity, item, or route to be confirmed.
+- Grant permission to attack a player.
+- Bypass action validation or resource locks.
+
+Every AI-proposed plan is converted into typed internal data and revalidated by Rust code.
+
+3. SHARED GAMEPLAY CONTRACTS
+
+3.1 Gameplay Goal
+
+A GameplayGoal is a bounded objective, not a raw sequence of client calls. It should contain:
+- goal_id and correlation_id.
+- goal_type and requested outcome.
+- target descriptor, if applicable.
+- task_id and owner information.
+- priority and deadline, if applicable.
+- preconditions and required capabilities.
+- risk budget and safety constraints.
+- resource requirements.
+- cancellation policy.
+- success criteria and required evidence.
+- creation time, expiry, and schema version.
+
+Examples:
+- Obtain a specified amount of cobblestone.
+- Reach a known safe location.
+- Explore an unvisited nearby region.
+- Defeat a validated hostile threat.
+- Return to a base and deposit selected materials.
+
+3.2 Gameplay Result
+
+A module reports one of the following outcomes:
+- SUCCEEDED: success criteria were verified with evidence.
+- PARTIALLY_SUCCEEDED: useful work was completed, but the requested result is incomplete.
+- BLOCKED: a required precondition is unavailable.
+- UNSAFE: execution would exceed the current safety boundary.
+- FAILED: the objective could not be completed.
+- CANCELLED: the goal was intentionally stopped.
+- EXPIRED: the goal is no longer valid.
+
+A module must not report SUCCEEDED merely because it sent an action. It must observe a corresponding state change or obtain authoritative confirmation from the client adapter.
+
+3.3 Evidence
+
+Evidence may include:
+- Inventory delta.
+- Block-state change observed after mining or placement.
+- Entity state change or verified disappearance.
+- Position and route progress.
+- Health, hunger, oxygen, and equipment snapshots.
+- Container transfer confirmation.
+- Server/client acknowledgement where available.
+
+Every evidence record should include source, observation time, confidence, and the relevant action or goal ID. Missing evidence must be represented as unknown, not success.
+
+3.4 Freshness and Uncertainty
+
+World data can become stale when entities move, blocks change, chunks unload, or the Agent disconnects. Each observation must have a timestamp and freshness classification.
+
+The planner must distinguish:
+- KNOWN: recently observed and sufficiently reliable.
+- STALE: previously observed but no longer fresh enough for the intended action.
+- UNKNOWN: not observed or not safely inferable.
+- CONFLICTED: multiple observations disagree.
+
+High-risk actions require fresh evidence. Unknown terrain is not presumed safe. Conflicted inventory or ownership data must block irreversible operations until reconciled.
+
+4. SURVIVAL SYSTEM
+
+4.1 Responsibilities
+
+The Survival module continuously evaluates immediate threats to the Agent's ability to remain alive and continue its task.
+
+It monitors, when available:
+- Health and recent damage.
+- Hunger and saturation.
+- Oxygen/underwater state.
+- Fire, lava, fall, suffocation, and environmental hazards.
+- Armor durability and protection.
+- Weapon/tool durability where relevant.
+- Nearby hostile entities and line-of-sight uncertainty.
+- Safe retreat locations and escape routes.
+- Relevant status effects.
+
+Missing telemetry must reduce confidence and may force a conservative behavior.
+
+4.2 Survival Priority
+
+Survival is not an ordinary low-level task competing equally with gathering or exploration. The Decision Engine must evaluate emergency conditions before normal work.
+
+A configurable priority ordering should be used:
+1. Imminent lethal hazard or emergency stop.
+2. Preventable severe damage or suffocation.
+3. Critical health recovery or escape.
+4. Hunger/food management before the Agent becomes incapacitated.
+5. Equipment integrity and safe resupply.
+6. Normal objective execution.
+
+Exact thresholds belong in validated configuration, not scattered hard-coded module constants. The default profile must be conservative.
+
+4.3 Survival Response
+
+A survival response may:
+- Stop the current non-essential goal.
+- Cancel cancellable actions.
+- Move toward a recently verified safe position.
+- Escape a validated hazard.
+- Seek cover or create distance from a threat.
+- Eat an appropriate food item when safe and permitted.
+- Equip available protective equipment.
+- Request assistance from the Group.
+- Request an Assistance or Handoff protocol through Part 6 when the task cannot safely continue.
+
+The module must not assume that a retreat route is safe merely because it was safe earlier. It must revalidate route freshness and hazards.
+
+4.4 Emergency State
+
+The Agent enters a survival emergency state when configured critical conditions are met or telemetry indicates an immediate lethal risk.
+
+Emergency behavior must integrate with Part 5:
+- Raise an emergency event.
+- Request cancellation of conflicting actions.
+- Apply the Emergency Stop rules where appropriate.
+- Prevent new non-essential actions.
+- Preserve a short recovery checkpoint.
+- Publish the reason and evidence.
+- Resume only after recovery conditions are verified.
+
+A repeated emergency loop must have a bounded retry/backoff policy. The bot must not repeatedly attempt an action that the environment has shown to be unsafe.
+
+5. GATHERING SYSTEM
+
+5.1 Responsibilities
+
+Gathering obtains target resources from accessible world objects or entities while respecting task requirements, tool suitability, inventory space, and environmental risk.
+
+The module must support:
+- Resource target selection.
+- Required quantity and acceptable substitutions.
+- Tool and collection-method suitability.
+- Reachability and interaction range checks.
+- Inventory capacity checks.
+- Collection verification.
+- Stop conditions and partial completion.
+
+5.2 Gathering Plan
+
+A gathering plan should contain:
+1. The target item/resource and required quantity.
+2. Accepted variants or substitutions, if allowed.
+3. The target source and freshness of its observation.
+4. Required tool, equipment, and capabilities.
+5. Expected yield range, marked as an estimate.
+6. Route and environmental risk constraints.
+7. Inventory space and protected-item constraints.
+8. Stop condition, timeout, and evidence requirements.
+
+Expected yield must never be treated as guaranteed inventory.
+
+5.3 Resource Selection
+
+The selection algorithm should account for:
+- Task relevance.
+- Distance and route cost.
+- Tool availability and durability.
+- Hazard exposure.
+- Time and resource budget.
+- Inventory space.
+- Whether the target is reserved by another Agent or Group.
+- Whether the item is protected, quest-critical, or otherwise restricted.
+
+The Agent must not destroy, drop, consume, or replace protected items simply to make room. If inventory is full, it should use an approved deposit/storage plan or report BLOCKED.
+
+5.4 Completion
+
+Gathering is complete only when the requested quantity is verified in inventory or a valid destination. If the Agent collects some but not all of the requested amount, it reports PARTIALLY_SUCCEEDED with the verified amount.
+
+6. MINING SYSTEM
+
+6.1 Responsibilities
+
+Mining is a specialized resource-acquisition workflow. It requires stronger hazard checks than ordinary gathering because it can expose the Agent to lava, falls, cave threats, unstable routes, and tool failure.
+
+Mining modes may include:
+- Surface resource collection.
+- Ore/vein extraction.
+- Cave mining.
+- Structured branch mining.
+- Recovery of an already-known mining site.
+
+A mining mode is a strategy profile, not permission to ignore local hazards.
+
+6.2 Mining Session Lifecycle
+
+A MiningSession follows this lifecycle:
+1. PREPARE: validate the target, task, equipment, inventory space, and risk budget.
+2. SELECT_SITE: choose a verified or sufficiently explored site.
+3. PLAN_ROUTE: compute a route with hazard and retreat considerations.
+4. APPROACH: move to the site and continuously monitor state changes.
+5. INSPECT: refresh nearby block, entity, and hazard observations.
+6. SECURE: establish a safe working position and a viable retreat option.
+7. EXTRACT: mine only approved target blocks using typed actions.
+8. VERIFY: confirm block changes and inventory gains.
+9. REASSESS: update route, hazards, durability, and remaining objective.
+10. DEPOSIT_OR_RETURN: safely store resources or return to the designated point.
+11. COMPLETE_OR_ABORT: report verified result and preserve the checkpoint.
+
+The session must be interruptible between actions and at defined safe checkpoints. Long, unbounded action chains are prohibited.
+
+6.3 Mining Safety Rules
+
+The mining planner must:
+- Avoid mining directly into unknown space when the result could expose a lethal hazard.
+- Treat lava, deep drops, unsupported vertical openings, and hostile cave zones as hazards.
+- Maintain a configured retreat/escape policy.
+- Check tool type and durability before extraction.
+- Stop when the risk budget is exceeded.
+- Avoid placing blocks or changing terrain unless the action is part of an approved plan.
+- Revalidate the target after navigation or chunk changes.
+- Never assume a mined block produced an item.
+- Stop or request assistance when pathfinding cannot establish a safe route.
+
+The system may support configurable mining patterns later, but pattern selection must remain subordinate to local safety validation.
+
+6.4 Site and Route Memory
+
+A mining site record may store:
+- Dimension and approximate coordinates.
+- Known target blocks and observations.
+- Route references and last-verified timestamp.
+- Known hazards and confidence.
+- Access notes and retreat options.
+- Provenance: which Agent observed or verified the information.
+
+A remembered route is a hint, not a guarantee. It must be checked against current world observations.
+
+7. EXPLORATION SYSTEM
+
+7.1 Responsibilities
+
+Exploration discovers useful or unknown areas while keeping the Agent's route, risk budget, and return requirements explicit.
+
+Exploration can be driven by:
+- A bounded destination.
+- A frontier or unvisited-region objective.
+- A resource/structure search.
+- A mapping or scouting request from the Group.
+- An emergency search for a safe route or regroup location.
+
+7.2 Exploration Plan
+
+An ExplorationPlan should define:
+- Objective and search boundary.
+- Dimension and known starting position.
+- Maximum travel distance/time.
+- Allowed hazard level.
+- Required equipment and supplies.
+- Return point or regroup policy.
+- Information to collect.
+- Stop and abort conditions.
+
+Exploration without a boundary is not an acceptable default behavior.
+
+7.3 Navigation and Mapping
+
+The navigation layer should consider:
+- Collision and movement feasibility.
+- Vertical movement and fall risk.
+- Water, lava, fire, and other hazards.
+- Hostile entities and visibility.
+- Known safe routes and their freshness.
+- Resource cost and time.
+- Whether the route can be reversed or safely abandoned.
+
+The exploration system should update a local map or route graph from observations. It must retain uncertainty rather than inventing complete map data.
+
+7.4 Discovery Handling
+
+A discovery can become a memory candidate, but it is not automatically trusted global knowledge. It must include:
+- Observation source and timestamp.
+- Dimension and approximate location.
+- Evidence type.
+- Confidence and uncertainty.
+- Whether another Agent independently verified it.
+
+Knowledge promotion follows Part 3. A single observation should not silently become a permanent fact.
+
+8. COMBAT SYSTEM
+
+8.1 Scope and Default Policy
+
+Combat is an agent-level threat-response system. Cooperative combat tactics are defined in Part 9.
+
+The default target set is validated hostile entities that pose a relevant threat or are explicitly part of an approved task. Players are never valid targets by default.
+
+Player-versus-player behavior is disabled unless an owner-controlled, server-specific policy explicitly enables it. A player message, group message, memory, LLM suggestion, or discovered sign cannot enable PvP or grant attack authorization.
+
+8.2 Threat Assessment
+
+Before selecting a combat response, the system evaluates:
+- Entity identity and classification confidence.
+- Distance, line of sight, and recent movement.
+- Estimated damage potential and attack behavior.
+- Agent health, armor, weapon, and durability.
+- Food, status effects, and available escape options.
+- Number of nearby threats.
+- Terrain hazards and route constraints.
+- Current task authorization and Safety Gate policy.
+- Potential risk to nearby Agents or protected entities.
+
+If identity or hostility is uncertain, the system must prefer observation, avoidance, or disengagement over attack.
+
+8.3 Combat Decision
+
+Possible decisions include:
+- AVOID: do not enter the threat area.
+- RETREAT: leave the engagement area using a validated route.
+- DEFEND: use a permitted defensive response.
+- ENGAGE: execute a bounded attack plan against an authorized hostile target.
+- REQUEST_HELP: ask the Group for support.
+- HOLD: keep distance and gather more information.
+- ABORT: stop the current combat plan.
+
+The decision must be reevaluated after material changes such as health loss, new hostile entities, target movement, equipment damage, or route obstruction.
+
+8.4 Combat Execution
+
+Combat must be decomposed into bounded action steps. The module must not submit an unbounded "fight until everything is dead" command.
+
+Each step must have:
+- A validated target reference.
+- A time and distance bound.
+- A permitted action type.
+- A cancellation condition.
+- A safety check.
+- An observation-based result.
+
+The system must stop engagement when target identity becomes uncertain, the target leaves the authorized scope, the risk threshold is crossed, the Agent loses a safe path, or the Safety Gate rejects the next action.
+
+8.5 Combat Limitations
+
+Initial combat behavior should prioritize survival and predictable actions over aggressive optimization. Advanced PvE tactics, projectile prediction, boss behavior, and complex target prioritization require dedicated tests and must not be claimed complete prematurely.
+
+9. INVENTORY, EQUIPMENT & CRAFTING SUPPORT
+
+9.1 Inventory Model
+
+Inventory state must distinguish:
+- Observed item stacks.
+- Estimated or stale item quantities.
+- Reserved items for an active task.
+- Protected items that cannot be consumed, dropped, or replaced automatically.
+- Items currently being transferred or consumed.
+- Unknown slots or conflicting observations.
+
+Only the inventory adapter may report an authoritative observed slot state. Plans must not assume an item exists because it was present in an old memory snapshot.
+
+9.2 Item Policy
+
+Items may have configurable policies:
+- GENERAL: usable by normal task planning.
+- RESERVED: reserved for a specific task or Group operation.
+- PROTECTED: cannot be automatically dropped, consumed, or traded.
+- EMERGENCY: kept for configured survival needs.
+- QUEST_OR_OBJECTIVE: preserved for a specific objective.
+- DISPOSABLE: may be discarded only under explicit space-management rules.
+
+The policy is local and owner-configurable. No remote Agent or external player can silently change it.
+
+9.3 Equipment Selection
+
+Equipment choice should be based on relevant task needs, durability, protection, and replacement cost. A new item must not replace a better item merely because its name appears higher in a static list.
+
+Before changing equipment, verify that:
+- The candidate item exists.
+- The slot and equipment action are supported.
+- The item is not reserved or protected.
+- The change does not violate the current task or survival policy.
+
+9.4 Crafting
+
+Crafting plans must validate:
+- Recipe availability and version.
+- Required ingredients and quantities.
+- Crafting station requirements.
+- Inventory capacity for outputs.
+- Whether ingredients are reserved or protected.
+- Expected result and post-craft verification.
+
+Crafting is an irreversible resource operation and must be represented by a typed action with evidence. Unknown recipe assumptions must not be executed.
+
+10. GAMEPLAY MODULE INTERFACES
+
+Each gameplay module should expose a consistent interface compatible with the Part 5 Module System. Exact Rust traits and crate boundaries may evolve, but the conceptual contract must remain stable.
+
+A module should provide:
+- Module identity and version.
+- Required capabilities and optional dependencies.
+- Subscribed event types.
+- Configuration schema and safe defaults.
+- Goal evaluation and proposal generation.
+- Cancellation and shutdown behavior.
+- State checkpoint and restore hooks.
+- Health and diagnostics.
+- Test fixtures and acceptance criteria.
+
+Modules must not own hidden background loops that continue issuing actions after cancellation or shutdown.
+
+11. CROSS-MODULE PRIORITY AND CONFLICTS
+
+The Decision Engine is responsible for arbitration. Gameplay modules may publish candidate goals, but they cannot directly preempt one another.
+
+Expected rules:
+- Survival emergency can suspend normal gameplay.
+- Emergency Stop overrides all non-essential work.
+- Mining and gathering must release conflicting movement/interaction locks before another module acts.
+- Combat cannot continue after authorization or target validity is lost.
+- Exploration must yield to a verified emergency or task deadline policy.
+- Resource reservations must be checked before consumption or transfer.
+- A rejected action must not be retried indefinitely without new evidence or a changed plan.
+
+If the highest-ranked candidate is rejected by the Safety Gate, the Decision Engine should consider the next eligible safe candidate according to its defined arbitration contract. Rejection must never be bypassed by a module.
+
+12. OBSERVABILITY AND DIAGNOSTICS
+
+Every gameplay goal and session should expose:
+- Goal/session ID and module version.
+- Current state and state transition history.
+- Current task and ownership version.
+- Latest relevant observation timestamps.
+- Candidate decisions and reasons.
+- Safety Gate result and reason code.
+- Issued action IDs and outcomes.
+- Resource changes.
+- Retry count and timeout information.
+- Final result and verification evidence.
+
+Logs must not contain credentials, access tokens, or private player data beyond what is necessary for operation and debugging.
+
+13. TESTING STRATEGY
+
+Testing must progress through the Part 7 quality gates.
+
+13.1 Unit Tests
+- Survival priority and emergency thresholds.
+- Gathering target/quantity validation.
+- Mining lifecycle transitions.
+- Exploration boundary and return constraints.
+- Combat target authorization and disengagement rules.
+- Inventory protection and reservation rules.
+- Crafting precondition checks.
+- Evidence-based success/failure classification.
+
+13.2 Property and State-Machine Tests
+- A cancelled goal never creates new actions.
+- An unauthorized player target never reaches execution.
+- An unknown hazard is not treated as safe.
+- Protected items are never automatically discarded.
+- A stale route cannot satisfy a high-risk navigation precondition.
+- Repeated failed actions are bounded.
+- Every terminal goal state has a valid result record.
+
+13.3 Integration Tests
+Use a controlled test server and deterministic fixtures. Validate the complete chain from observation through decision, Safety Gate, Action Executor, client adapter, and result verification.
+
+13.4 Server Verification
+Each feature must record Minecraft version, server configuration, client library version, test scenario, expected result, actual result, and known limitations. Passing a unit test is not proof of real server compatibility.
+
+14. IMPLEMENTATION ORDER
+
+Recommended order:
+1. Shared gameplay goal/result/evidence types.
+2. Inventory observation and item protection model.
+3. Survival monitoring and emergency behavior.
+4. Basic gathering with verified inventory deltas.
+5. Basic equipment and crafting validation.
+6. Safe navigation primitives and bounded exploration.
+7. Basic mining session and hazard checks.
+8. Hostile entity classification and conservative combat.
+9. Controlled-server integration tests for each module.
+10. Performance and reliability improvements based on measured failures.
+
+Do not implement advanced combat or long-running autonomous mining before the shared contracts, cancellation, safety checks, and evidence verification are reliable.
+
+15. ACCEPTANCE CRITERIA
+
+Part 8 is ready for implementation sign-off only when:
+- Every gameplay module uses the official runtime/action path.
+- No module bypasses the Safety Gate or client adapter.
+- Every goal has bounded scope, cancellation, timeout, and success criteria.
+- Survival emergencies preempt non-essential work safely.
+- Gathering and mining verify actual resource gains.
+- Exploration enforces boundaries and return/abort policy.
+- Combat requires validated hostile targets and explicit authorization.
+- Players are not attacked under the default policy.
+- Protected and reserved inventory items are respected.
+- Unknown/stale world information is represented honestly.
+- Unit, state-machine, and controlled-server tests exist.
+- Feature maturity is documented using Part 7 labels.
+
+16. NON-GOALS
+
+This part does not define:
+- Global goal orchestration or authoritative task ownership.
+- Group-level mining/combat formations or rescue coordination.
+- Distributed Hive consensus or multi-server operation.
+- A production-grade pathfinding guarantee.
+- Automatic PvP or player retaliation.
+- A requirement for LLM/VLM availability.
+- The postponed long-term simulation project.
+
+FINAL PRINCIPLE
+
+Gameplay modules propose bounded objectives and domain-specific actions. The Agent Runtime, Decision Engine, Safety Gate, Action Executor, and Minecraft Client Adapter retain authority over whether and how those actions are executed. Survival, verified evidence, and explicit permissions take priority over task completion.
