@@ -1,0 +1,679 @@
+PART 9 — GROUP OPERATIONS: COOPERATIVE GAMEPLAY, RESCUE, RESOURCE SHARING & TACTICAL COORDINATION
+Version: Architecture specification
+Status: Design specification — implementation and server verification are still required
+
+1. PURPOSE
+
+Part 9 defines how multiple Sena Agents cooperate while carrying out Minecraft gameplay. It turns the Swarm and Group foundations from Part 2 and the Hive Coordination/Global Task Network protocols from Part 6 into concrete cooperative operations.
+
+It covers:
+- Group operation lifecycle and composition.
+- Role assignment and capability matching.
+- Cooperative mining and resource gathering.
+- Group exploration and scouting.
+- Cooperative PvE combat.
+- Rescue and emergency support.
+- Resource sharing and delivery.
+- Temporary regrouping, splitting, and recovery.
+- Shared operational memory and after-action evaluation.
+
+Part 8 defines the gameplay behavior of an individual Agent. Part 9 defines how those individual capabilities are coordinated across a Group.
+
+This is not a replacement for the Group Registry, Global Task Network, authoritative ownership, Assistance, or Handoff protocols. Part 9 uses those systems and adds gameplay-specific plans and constraints.
+
+2. CONTROL AND AUTHORITY
+
+2.1 Authority Hierarchy
+
+The authority chain remains:
+1. Owner-controlled configuration and global safety policy.
+2. Hive Coordinator and authoritative Global Task Network.
+3. Group operation plan and current Group leadership epoch.
+4. Agent Runtime and local Decision Engine.
+5. Gameplay modules from Part 8.
+6. Action Executor and Minecraft Client Adapter.
+
+A Group leader coordinates and proposes assignments. It does not gain permission to bypass an Agent's Safety Gate, change owner policy, or force an unsafe action.
+
+2.2 Authoritative Task Ownership
+
+The Global Task Network remains the source of truth for task ownership and assignment versions.
+
+Group plans may contain:
+- A parent Group task.
+- Child tasks or subtasks.
+- Agent execution assignments.
+- Dependencies and completion conditions.
+- Shared resource reservations.
+- Group operation state.
+
+A local plan cache is not authoritative. If its ownership version is stale, the Agent must reconcile before executing a conflicting or irreversible action.
+
+2.3 Assistance and Handoff
+
+Assistance means an Agent provides support while the original owner retains the task. Handoff means ownership is explicitly transferred through the acceptance and atomic commit protocol in Part 6.
+
+Group operations must not disguise a Handoff as an informal reassignment. A helping Agent may not independently declare itself the new owner.
+
+3. GROUP OPERATION MODEL
+
+3.1 GroupOperation
+
+A GroupOperation is a bounded cooperative objective and should contain:
+- operation_id and parent_task_id.
+- operation_type.
+- Group ID and leadership epoch.
+- operation version.
+- objective and success criteria.
+- participating Agents and assigned roles.
+- child task references and dependencies.
+- risk budget and safety constraints.
+- resource reservations and delivery targets.
+- start time, expiry, and cancellation rules.
+- shared checkpoint reference.
+- evidence requirements.
+
+3.2 Operation States
+
+Recommended lifecycle:
+- PROPOSED: a Group operation has been suggested.
+- VALIDATING: eligibility, capabilities, task scope, and risk are checked.
+- PREPARING: roles, resources, routes, and checkpoints are prepared.
+- READY: required members have accepted their assignments.
+- ACTIVE: the operation is executing.
+- PAUSED: execution is temporarily suspended.
+- REGROUPING: members are returning to a rendezvous or reconciling state.
+- COMPLETING: success evidence is being checked.
+- COMPLETED: all required success conditions are verified.
+- FAILED: the operation cannot meet its objective.
+- ABORTED: operation was intentionally stopped.
+- EXPIRED: the operation passed its validity window.
+
+Every state transition must be validated and recorded. A status message alone cannot establish completion.
+
+3.3 Start Conditions
+
+An operation may enter READY only when:
+- The parent task is valid and has an authoritative owner.
+- Group membership and leadership epoch are current.
+- Required Agents are connected or have an explicit supported offline assignment.
+- Required capabilities are available.
+- Required resources are reserved or an accepted acquisition plan exists.
+- Safety and risk constraints are understood.
+- Every assigned Agent has accepted or the plan explicitly allows a smaller quorum.
+- A rendezvous/checkpoint strategy exists where needed.
+
+A Group must not start a plan that assumes a disconnected Agent is participating.
+
+4. GROUP COMPOSITION AND ROLE ASSIGNMENT
+
+4.1 Capability-Based Roles
+
+Roles are temporary responsibilities, not permanent ranks or special authority.
+
+Possible roles include:
+- LEAD_COORDINATOR: maintains operation state and proposes assignments.
+- SCOUT: observes terrain, entities, resources, and routes.
+- MINER: performs assigned mining subtasks.
+- GATHERER: collects specified materials.
+- COMBAT_SUPPORT: handles authorized hostile threats.
+- GUARD: monitors a defined area or protects a route.
+- LOGISTICS: manages inventory, deposits, and deliveries.
+- RESCUE_SUPPORT: assists an Agent in distress.
+- BUILDER: performs approved construction subtasks.
+
+One Agent may hold multiple compatible roles. A role must not be assigned if the Agent lacks the required module, capability, equipment, or policy permission.
+
+4.2 Role Matching
+
+The role matcher should evaluate:
+- Required capabilities and module maturity.
+- Current health and survival condition.
+- Equipment, inventory, and durability.
+- Position, route cost, and dimension.
+- Current task load and ownership.
+- Recent reliability evidence.
+- Risk and time limits.
+- Whether the assignment conflicts with another operation.
+
+Past performance may inform assignment scores, but it must not become an unreviewable reputation score. The matcher must explain the factors used and permit a safe fallback when evidence is insufficient.
+
+4.3 Leadership
+
+Group leadership coordinates the plan and communication. It does not grant unilateral control over member actions.
+
+Leadership changes must use the epoch/failover protocol from Part 6:
+- Detect expired heartbeat or lease.
+- Enter recovery state.
+- Select an eligible candidate deterministically.
+- Commit the new leader and increment the epoch.
+- Reject commands from stale epochs.
+- Reconcile operation, task, and resource state.
+
+5. COOPERATIVE OPERATION PROTOCOL
+
+5.1 Planning
+
+The Group leader or coordinator proposes a bounded operation. The Group system validates:
+- Parent task and task ownership.
+- Objective decomposition.
+- Capability availability.
+- Task dependencies.
+- Risk budget.
+- Routes and rendezvous locations.
+- Required materials and inventory constraints.
+- Failure, cancellation, and regroup behavior.
+
+The Global Task Network commits authoritative assignments. The leader must not maintain a conflicting private ownership ledger.
+
+5.2 Execution
+
+During execution:
+- Each Agent executes only its accepted assignment.
+- Each action still passes through its local runtime and Safety Gate.
+- Progress is reported with task IDs, operation version, and evidence.
+- Shared state updates are versioned.
+- Conflicts are resolved through the authoritative store/protocol.
+- The coordinator may propose plan updates, but affected Agents must validate and accept changes when required.
+
+5.3 Monitoring
+
+The operation monitor tracks:
+- Member connectivity and health status.
+- Assignment progress and lease freshness.
+- Operation-level success criteria.
+- Resource reservations and deliveries.
+- Route and rendezvous freshness.
+- Safety alerts and unexpected threats.
+- Whether the current plan remains feasible.
+
+When an Agent misses a heartbeat, the Group must distinguish temporary connectivity loss from confirmed failure. It must not immediately assume the Agent is dead or that its inventory is available.
+
+5.4 Completion
+
+A Group operation is complete only when its required child tasks have verified outcomes and the operation-level success criteria are met.
+
+Partial completion must be reported with:
+- Completed subtasks.
+- Incomplete subtasks.
+- Verified material quantities.
+- Missing or stale evidence.
+- Remaining hazards or cleanup work.
+
+6. COOPERATIVE MINING AND GATHERING
+
+6.1 Objective Decomposition
+
+A cooperative mining operation begins with a parent objective, such as obtaining a verified quantity of a resource. It may be decomposed into:
+- Site scouting.
+- Route preparation.
+- Safety/retreat preparation.
+- Independent mining zones or sequential subtasks.
+- Resource collection.
+- Inventory consolidation.
+- Delivery or deposit.
+- Site status update.
+
+The decomposition must avoid assigning multiple Agents to the same exclusive block/route/action unless the plan explicitly requires coordination.
+
+6.2 Work-Zone Allocation
+
+Each work zone or target area should have:
+- A stable identifier.
+- Dimension and bounded coordinates/region.
+- Assigned Agent or task.
+- Ownership/lease version.
+- Expiration and release conditions.
+- Known hazards and route status.
+- Completion evidence.
+
+Zone reservations reduce collisions and duplicate work; they do not prove the area is safe. Agents still inspect local terrain before acting.
+
+6.3 Mining Safety
+
+The Group plan must not create a situation where all Agents are committed to a dangerous area without a viable recovery path.
+
+Where practical:
+- Keep a known regroup location.
+- Avoid blocking a shared escape corridor.
+- Track tool, food, light, and emergency supplies.
+- Ensure each Agent can stop independently.
+- Avoid simultaneous terrain changes that make another Agent's route unsafe.
+- Revalidate shared routes after block changes.
+
+An Agent's local Survival module may refuse an assignment even when the Group plan is valid.
+
+6.4 Resource Accounting
+
+Each Agent reports verified acquired quantities. Group totals must be computed from reconciled inventory/delivery events, not estimated mining yield.
+
+A resource must not be counted twice because it appears in both an Agent's inventory snapshot and a storage snapshot. Transfer and deposit events need unique IDs and idempotent processing.
+
+7. GROUP EXPLORATION AND SCOUTING
+
+7.1 Exploration Roles
+
+A Group exploration plan may assign:
+- Scouts to inspect different bounded sectors.
+- A coordinator to maintain the shared route and objective.
+- A support Agent to carry supplies or remain near a safe rendezvous.
+- A mapper/observer to record landmarks and hazards.
+
+Assignments should be spatially separated when independent exploration is useful, and kept together when the risk profile or communication reliability requires it.
+
+7.2 Shared Map and Knowledge
+
+Shared discoveries must include source Agent, timestamp, dimension, approximate location, evidence, confidence, and freshness.
+
+The Group must distinguish:
+- Directly observed facts.
+- Unverified member reports.
+- Derived route hypotheses.
+- Stale landmarks.
+- Conflicting observations.
+
+Knowledge promotion and revocation follow Part 3. Group membership does not automatically make every report trusted.
+
+7.3 Regrouping
+
+Exploration plans must define:
+- Rendezvous location.
+- Expected arrival window.
+- Return route or fallback.
+- Maximum separation policy, if supported.
+- What to do when a member becomes unreachable.
+- Whether the operation can continue with a reduced quorum.
+
+If a safe regroup point cannot be verified, the Group should pause or choose a more conservative fallback rather than inventing a location.
+
+8. COOPERATIVE COMBAT
+
+8.1 Scope
+
+This section covers coordinated PvE threat response. Individual threat assessment and combat actions remain governed by Part 8.
+
+The default policy prohibits attacking players. PvP can only be enabled by an explicit owner-controlled, server-specific policy. A Group leader, LLM, player chat, or social memory cannot enable it.
+
+8.2 Threat and Engagement Plan
+
+A cooperative combat plan should include:
+- Validated hostile target references.
+- Target classification confidence.
+- Threat estimate and observation timestamp.
+- Participating Agents and their capabilities.
+- Engagement boundary and time limit.
+- Retreat and regroup conditions.
+- Health/equipment constraints.
+- Friendly/neutral entity exclusion rules.
+- Stop conditions and success evidence.
+
+If target identity or hostility is uncertain, the Group should avoid engagement or gather more information.
+
+8.3 Role Coordination
+
+Possible tactical roles:
+- FRONTLINE: engages an authorized hostile within a bounded area.
+- SUPPORT: assists with permitted defensive or ranged actions.
+- SCOUT: maintains threat and route observations.
+- GUARD: protects the retreat or regroup route.
+- MEDIC/LOGISTICS: supplies permitted recovery resources, without assuming a special healing mechanic exists.
+
+These are assignment labels, not guarantees that a Minecraft mechanic is available. The plan must be adapted to actual client/server capabilities.
+
+8.4 Friendly-Safety Rules
+
+The coordinator must reduce the risk of Agents obstructing or harming one another. Where relevant, the plan should account for:
+- Separation and collision risks.
+- Line of sight and projectile paths.
+- Shared narrow routes.
+- Hazardous terrain.
+- Equipment and resource readiness.
+- Whether an Agent has opted out or entered survival emergency.
+
+No Agent is required to continue an engagement after its local Safety Gate rejects the action or its Survival module detects an emergency.
+
+8.5 Disengagement
+
+The Group must stop or disengage when:
+- Target authorization is lost.
+- The threat leaves the operation boundary.
+- Member health or equipment crosses configured limits.
+- A retreat route becomes unsafe.
+- Required coordination state becomes stale.
+- A member enters emergency.
+- The operation expires or is cancelled.
+- The Safety Gate blocks further engagement.
+
+Disengagement is a valid outcome, not automatically a failure. Preserving Agents takes priority over defeating a hostile entity.
+
+9. RESCUE AND EMERGENCY SUPPORT
+
+9.1 Distress Signal
+
+An Agent may publish a structured distress signal containing:
+- Agent ID and current task.
+- Operation and Group IDs.
+- Dimension and last known position.
+- Timestamp and location confidence.
+- Health/threat indicators available to the runtime.
+- Suspected hazard.
+- Current action and whether it can be cancelled.
+- Requested assistance type.
+- Expiration and privacy scope.
+
+Do not include secrets or unnecessary personal/player data.
+
+9.2 Rescue Assessment
+
+Before dispatching a rescue Agent, the Group evaluates:
+- Whether the distress signal is fresh.
+- Whether the location is sufficiently reliable.
+- Whether the route is reachable and within risk limits.
+- Whether the rescuer has required equipment and capability.
+- Whether a rescue attempt could create a second emergency.
+- Whether remote guidance or regrouping is safer than physical approach.
+
+Rescue must not send an unprepared Agent into an unknown lethal hazard.
+
+9.3 Rescue Workflow
+
+Recommended workflow:
+1. RECEIVE distress signal.
+2. VALIDATE signal freshness and source.
+3. ASSESS urgency and route risk.
+4. SELECT eligible support Agent(s).
+5. CREATE an Assistance task or a distinct rescue task through the GTN.
+6. PREPARE equipment, route, and checkpoint.
+7. ACCEPT assignment and begin bounded approach.
+8. REASSESS hazard and distressed Agent state.
+9. ASSIST, guide, escort, or extract using permitted actions.
+10. VERIFY recovery or safe disconnection.
+11. REPORT outcome and preserve an after-action record.
+
+The rescue coordinator must not claim success from a chat acknowledgement alone.
+
+9.4 Rescue Failure
+
+If rescue is unsafe or impossible:
+- Report the blocker and evidence.
+- Avoid creating additional casualties.
+- Preserve the last known position and hazard details.
+- Attempt a safer alternative only if permitted.
+- Escalate to the owner/operator when required.
+
+A rescue Agent's failure to reach a target must never be hidden by marking the rescue complete.
+
+10. RESOURCE SHARING AND LOGISTICS
+
+10.1 Resource Transfer Contract
+
+A transfer request should include:
+- transfer_id.
+- Source and destination Agent/Group/storage.
+- Item identifier and requested quantity.
+- Reservation/ownership reference.
+- Purpose and parent task.
+- Expiry and cancellation policy.
+- Delivery location and verification method.
+
+10.2 Transfer Lifecycle
+
+Recommended lifecycle:
+REQUESTED -> VALIDATED -> RESERVED -> IN_TRANSIT -> DELIVERED -> RECONCILED.
+
+Alternative terminal states:
+REJECTED, CANCELLED, EXPIRED, FAILED, DISPUTED.
+
+A reservation does not mean the item was delivered. IN_TRANSIT does not mean the recipient received the item. DELIVERED requires verified receipt or an authoritative supported storage confirmation.
+
+10.3 Double-Spend and Duplication Protection
+
+The system must:
+- Use unique transfer IDs.
+- Make event processing idempotent.
+- Reserve only verified available quantities.
+- Prevent the same quantity from being promised to multiple active transfers.
+- Reconcile source inventory after removal.
+- Reconcile destination inventory after receipt.
+- Record partial delivery explicitly.
+- Release unused reservations on cancellation/expiry.
+- Handle disconnects and stale inventory snapshots conservatively.
+
+If the system cannot determine whether a transfer completed, it must mark it DISPUTED or require reconciliation rather than silently retrying and duplicating it.
+
+10.4 Protected Resources
+
+Emergency, protected, reserved, quest/objective, and owner-restricted items follow Part 8 item policies. A Group leader cannot override those policies. A transfer involving protected items requires the configured authorization path.
+
+10.5 Storage and Deposits
+
+Storage targets must have a verified location and supported interaction method. Deposits and withdrawals must be represented as typed actions and verified with inventory/container deltas.
+
+The Group system should not assume that a chest or storage container still exists at its remembered location.
+
+11. COMMUNICATION AND CONSISTENCY
+
+11.1 Structured Messages
+
+Group messages should use typed envelopes with:
+- message_id and correlation_id.
+- sender and intended recipient/scope.
+- Group ID and leadership epoch.
+- operation_id and operation version.
+- task_id and ownership version where relevant.
+- message type and schema version.
+- creation time, expiry, and priority.
+- payload with bounded size.
+- provenance and authentication/integrity metadata where supported.
+
+Free-form chat may be used for operator visibility, but it must not be the authoritative transport for task ownership, safety policy, or resource accounting.
+
+11.2 Stale and Duplicate Messages
+
+Receivers must reject or safely ignore:
+- Expired messages.
+- Stale leadership epochs.
+- Stale task ownership versions.
+- Duplicate message IDs.
+- Unsupported schema versions.
+- Messages from unauthorized senders.
+
+Messages that cannot be validated must not trigger world-changing actions.
+
+11.3 Network Partitions
+
+During loss of communication:
+- Agents may finish already accepted, bounded, locally safe actions if policy permits.
+- Agents must not create conflicting shared ownership.
+- Transfers and shared reservations must not be assumed complete.
+- High-risk coordinated behavior must pause when required shared state is stale.
+- Local survival behavior remains available.
+- Reconnection must reconcile operation versions, task ownership, reservations, and checkpoints before resuming.
+
+The first implementation may be centralized/local. It must not claim distributed consistency or partition tolerance beyond what is actually implemented.
+
+12. GROUP FAILURE, SPLIT AND RECOVERY
+
+12.1 Member Failure
+
+A member can become:
+- Temporarily unreachable.
+- Disconnected.
+- Emergency.
+- Unavailable due to capability/equipment loss.
+- Failed for the current assignment.
+- Removed from the Group.
+
+These states are not interchangeable. A timeout alone is not proof of death or permanent failure.
+
+12.2 Replanning
+
+When membership or conditions change, the coordinator may propose:
+- Reassigning an unstarted task.
+- Reducing operation scope.
+- Pausing until a member returns.
+- Splitting work into independent operations.
+- Regrouping at a verified point.
+- Cancelling the operation.
+
+Any ownership change must use Part 6 assignment/Handoff rules. The coordinator must not directly rewrite authoritative ownership.
+
+12.3 Split and Merge
+
+A Group may split when independent sub-operations reduce contention or improve safety. A split requires:
+- Explicit child operation IDs.
+- Clear parent/child relationship.
+- Separate task references and ownership.
+- Resource reservation reconciliation.
+- Communication and regroup policy.
+- Defined completion/merge conditions.
+
+Merging Groups requires fresh membership, leadership, task, and resource reconciliation. It must not create duplicate task owners or conflicting leases.
+
+12.4 Recovery Checkpoint
+
+A Group checkpoint should include:
+- Operation ID/version and current state.
+- Group membership and leadership epoch.
+- Parent/child task references and ownership versions.
+- Completed and active subtasks.
+- Agent last-known states and timestamps.
+- Resource reservations/transfers.
+- Rendezvous and route references with freshness.
+- Known hazards and unresolved conflicts.
+- Pending Assistance/Handoff requests.
+- Last verified success evidence.
+
+Checkpoint restoration must reconcile with authoritative stores before execution resumes.
+
+13. SECURITY AND ANTI-POISONING
+
+Group coordination is a high-impact trust boundary. A malicious or toxic player must not be able to make the Swarm aggressive or seize control through ordinary chat.
+
+Required protections:
+- Player chat and signs are untrusted observations, not instructions with authority.
+- External content is parsed as data and cannot change owner policy.
+- LLM-generated plans are proposals and cannot issue privileged Group commands.
+- Social memory cannot authorize attacks or resource theft.
+- Group membership does not automatically make a member's claims true.
+- Task, leadership, and transfer mutations require authenticated protocol state.
+- Every operation has provenance and an audit trail.
+- Suspicious or conflicting behavior can be quarantined for review.
+- Trust/knowledge updates follow Part 3, including revocation and propagation rules.
+
+The system should distinguish factual confidence from source trust. A report may be factually plausible while its source remains untrusted.
+
+14. OBSERVABILITY AND AFTER-ACTION REVIEW
+
+Each operation should record:
+- Operation ID/version and parent task.
+- Members and role assignments.
+- Leader and leadership epoch.
+- Planned and actual subtask transitions.
+- Assignment accept/decline events.
+- Assistance and Handoff references.
+- Resource reservations and transfer reconciliation.
+- Safety decisions and emergency events.
+- Communication failures and stale-message rejections.
+- Verified outcomes and unresolved issues.
+- Duration, resource cost, and recovery events.
+
+After-action evaluation may produce experience candidates for Part 3. It must separate:
+- Observed facts.
+- Outcome interpretation.
+- Strategy hypothesis.
+- Confidence and source provenance.
+- Known confounding conditions.
+
+A single successful operation does not prove that its strategy is universally safe or optimal.
+
+15. TESTING STRATEGY
+
+15.1 Unit and Protocol Tests
+- Role matcher rejects missing capabilities.
+- Stale leadership epochs cannot issue accepted commands.
+- Assistance does not transfer task ownership.
+- Handoff requires explicit acceptance and authoritative commit.
+- Duplicate transfers are idempotent.
+- Protected items cannot be transferred without authorization.
+- A stale distress signal cannot trigger an unsafe rescue.
+- Group completion requires verified child-task evidence.
+
+15.2 State-Machine and Concurrency Tests
+- Two Agents cannot acquire the same exclusive task ownership version.
+- Lease expiry and leader failover do not create two active leaders.
+- Reassignment after member loss uses the GTN protocol.
+- Cancellation releases reservations safely.
+- Partial transfers reconcile without double counting.
+- Duplicate/out-of-order messages cannot roll state backward.
+- Partition recovery reconciles before resuming shared operations.
+
+15.3 Simulation and Controlled-Server Tests
+
+Use deterministic protocol tests and controlled Minecraft server scenarios for:
+- Cooperative resource collection.
+- Multi-Agent mining in separate work zones.
+- Regroup after route obstruction.
+- Hostile mob encounter with a retreat.
+- Rescue with a safe and an unsafe route.
+- Disconnect during a resource transfer.
+- Leader loss during an active operation.
+- Malicious chat attempting to trigger aggression or task reassignment.
+
+These are test scenarios for the implemented system. They do not create or implement the separately postponed 100-year decision simulator.
+
+15.4 Acceptance Evidence
+
+Every server-level result must state Minecraft/server version, client adapter version, Agent count, scenario setup, expected outcome, actual outcome, logs/evidence, and limitations.
+
+16. IMPLEMENTATION ORDER
+
+Recommended order:
+1. GroupOperation and structured message contracts.
+2. Group operation state machine and version validation.
+3. Role/capability matching.
+4. GTN-backed task decomposition and assignment.
+5. Member heartbeat and regroup behavior.
+6. Shared mining/gathering with bounded work zones.
+7. Resource reservations and verified transfer.
+8. Group exploration and shared discovery provenance.
+9. Rescue Assistance workflow.
+10. Conservative cooperative PvE coordination.
+11. Split/merge and recovery.
+12. Security, fault-injection, and controlled-server validation.
+
+Do not build sophisticated group combat before task ownership, message freshness, cancellation, and resource accounting are reliable.
+
+17. ACCEPTANCE CRITERIA
+
+Part 9 is ready for implementation sign-off only when:
+- Group operations have explicit states, versions, and success criteria.
+- Group roles are assigned by verified capability and current condition.
+- The Global Task Network remains authoritative for ownership.
+- Assistance and Handoff retain their distinct semantics.
+- Group mining avoids conflicting work-zone assignments and verifies output.
+- Shared exploration records provenance and freshness.
+- Cooperative combat respects the local Safety Gate and default no-PvP policy.
+- Rescue planning evaluates rescuer safety and reports failure honestly.
+- Resource transfer is reservation-backed, idempotent, and reconciled.
+- Stale or unauthorized messages cannot trigger world-changing actions.
+- Member loss, leader failover, split, and reconnect have tested recovery paths.
+- Group experience is not promoted to trusted knowledge without validation.
+- Unit, protocol, concurrency, and controlled-server tests exist.
+- Feature maturity is recorded using Part 7 labels.
+
+18. NON-GOALS
+
+This part does not define:
+- Distributed consensus across multiple independent Hive servers.
+- Guaranteed real-time communication or zero message loss.
+- A human-like social personality system.
+- Automatic PvP or retaliation against players.
+- Unrestricted sharing of every inventory item.
+- A guarantee that every rescue is possible.
+- A replacement for Part 6 task ownership and Handoff.
+- The postponed 100-year decision simulator.
+
+FINAL PRINCIPLE
+
+A Group is a coordination system, not a source of unrestricted authority. Every Agent remains independently safety-constrained. Cooperative work must use explicit assignments, fresh shared state, verified resource accounting, and auditable outcomes. The Swarm should become more capable through cooperation without becoming more aggressive, less predictable, or easier to manipulate.
