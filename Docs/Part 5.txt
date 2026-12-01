@@ -1,0 +1,556 @@
+SENA — ARSITEKTUR SISTEM LENGKAP
+
+PART 5 — RUNTIME EXECUTION, MINECRAFT CLIENT INTEGRATION, ACTION LIFECYCLE & MODULE SYSTEM
+
+Status: Dokumen arsitektur
+Tujuan: Menentukan bagaimana keputusan Agent diterjemahkan menjadi tindakan Minecraft yang terkontrol, dapat dibatalkan, diaudit, dan diperluas melalui Module System.
+
+Part ini melanjutkan Part 1–4. Part 5 bukan simulator dan tidak mengubah keputusan bahwa Simulator 100 Tahun dibuat setelah implementasi Sena serta seluruh bagian dokumentasi selesai.
+
+1. TUJUAN
+
+Part ini mendefinisikan:
+- Batas antara Agent Runtime, Action Planner, Action Executor, dan Minecraft Client.
+- Lifecycle sebuah Action dari proposal sampai hasilnya tercatat.
+- Adapter untuk library Minecraft seperti Azalea.
+- Pengelolaan gerakan dan sumber daya yang saling eksklusif.
+- Sistem Module untuk kemampuan gameplay.
+- Error recovery, cancellation, timeout, dan observability.
+- Test strategy untuk membuktikan tindakan berjalan sesuai kontrak.
+
+Prinsip utama:
+1. Decision Engine tidak mengendalikan koneksi Minecraft secara langsung.
+2. Action hanya dijalankan melalui jalur eksekusi resmi.
+3. Safety Gate wajib memvalidasi setiap tindakan yang memiliki efek di dunia.
+4. Action Executor tidak menerima instruksi mentah dari LLM.
+5. Module tidak boleh melewati permission, policy, atau Safety Gate.
+6. Semua tindakan memiliki ID, timeout, hasil, dan audit trail.
+7. Minecraft client adapter menjadi satu-satunya lapisan yang mengetahui API library Minecraft.
+
+2. EXECUTION ARCHITECTURE
+
+Decision Engine
+      |
+      v
+Action Proposal
+      |
+      v
+Action Planner
+      |
+      v
+Precondition & Capability Validation
+      |
+      v
+Safety Gate
+      |
+      v
+Action Scheduler / Resource Lock
+      |
+      v
+Action Executor
+      |
+      v
+Minecraft Client Adapter
+      |
+      v
+Minecraft Server
+      |
+      v
+World Observation / Action Result
+      |
+      v
+Experience Recorder
+
+Setiap lapisan memiliki tanggung jawab yang berbeda.
+
+Decision Engine:
+- Memilih tujuan dan kandidat tindakan.
+- Tidak memanggil API Minecraft.
+
+Action Planner:
+- Mengubah kandidat menjadi ActionPlan terstruktur.
+- Menentukan langkah, dependensi, timeout, dan kondisi selesai.
+- Tidak melakukan packet atau aksi dunia secara langsung.
+
+Safety Gate:
+- Memeriksa permission, policy, precondition, capability, dan risk.
+- Dapat ALLOW, REJECT, DEFER, atau REQUIRE_APPROVAL.
+- Tidak boleh dilewati oleh Module atau provider AI.
+
+Action Scheduler:
+- Mengatur antrean dan prioritas.
+- Mencegah konflik kontrol.
+- Menangani cancellation dan resource lock.
+
+Action Executor:
+- Menjalankan action yang sudah disetujui.
+- Memantau progress, timeout, dan hasil.
+- Mengirim hasil terstruktur ke Runtime.
+
+Minecraft Client Adapter:
+- Mengisolasi API Azalea atau library lain.
+- Menerjemahkan action internal ke operasi client.
+- Mengubah event client menjadi observation internal.
+
+3. ACTION DATA CONTRACT
+
+Setiap Action harus memiliki struktur internal yang konsisten.
+
+ActionRequest:
+- action_id
+- agent_id
+- task_id (optional)
+- module_id
+- action_type
+- parameters
+- created_at
+- deadline
+- priority
+- cancellation_token
+- requested_by
+- context_version
+
+ActionPlan:
+- plan_id
+- action_id
+- steps
+- preconditions
+- required_capabilities
+- resource_claims
+- expected_outcome
+- risk_estimate
+- timeout
+- failure_policy
+
+ActionResult:
+- action_id
+- status
+- started_at
+- completed_at
+- observed_outcome
+- error_code (optional)
+- retryable
+- resource_delta
+- evidence
+- trace_id
+
+Status Action:
+CREATED
+  -> VALIDATING
+  -> READY
+  -> RUNNING
+  -> SUCCEEDED / FAILED / CANCELLED / TIMED_OUT
+
+Status tambahan:
+- REJECTED: Safety Gate menolak tindakan.
+- DEFERRED: tindakan ditunda karena kondisi atau resource.
+- INTERRUPTED: tindakan dihentikan oleh emergency atau konflik prioritas.
+
+Status terminal tidak boleh berubah kembali menjadi RUNNING. Retry harus membuat execution attempt baru yang tetap terkait dengan action_id asal atau menghasilkan action_id baru sesuai kebijakan.
+
+4. ACTION LIFECYCLE
+
+4.1 Create
+Action dibuat oleh Decision Engine, Behavior Tree, atau Module yang memiliki izin.
+
+4.2 Validate
+Validasi:
+- Parameter dan schema.
+- Agent sedang aktif.
+- Task ownership masih valid.
+- Capability tersedia.
+- Preconditions terpenuhi.
+- Deadline belum lewat.
+- Tidak ada duplikasi request yang sedang berjalan.
+
+4.3 Safety Review
+Safety Gate mengevaluasi:
+- Permission Agent / Group / Hive.
+- Policy yang berlaku.
+- Risiko terhadap Agent dan anggota kelompok.
+- Dampak pada pemain dan lingkungan.
+- Server rule profile.
+- Resource dan konteks yang relevan.
+
+4.4 Schedule
+Scheduler mengalokasikan slot eksekusi dan resource lock. Action yang konflik tidak berjalan bersamaan.
+
+4.5 Execute
+Executor menjalankan langkah satu per satu atau menggunakan concurrency terbatas jika action secara eksplisit mendukungnya.
+
+4.6 Observe
+Runtime memeriksa hasil dari event Minecraft dan state update. Executor tidak boleh menganggap perintah berhasil hanya karena request terkirim.
+
+4.7 Complete
+Hasil dicatat, resource lock dilepas, task progress diperbarui, dan Experience Recorder menerima outcome.
+
+5. RESOURCE LOCKING & ACTION CONCURRENCY
+
+Beberapa action tidak boleh mengendalikan resource yang sama secara bersamaan.
+
+Resource contoh:
+- MOVEMENT_CONTROL
+- ROTATION_CONTROL
+- INVENTORY_MUTATION
+- MAIN_HAND
+- OFF_HAND
+- CONTAINER_ACCESS
+- CHAT_CHANNEL
+- TASK_OWNERSHIP
+- CLIENT_CONNECTION
+
+Contoh:
+- Mining dan pathfinding tidak boleh mengendalikan gerakan secara bersamaan.
+- Combat dan mining tidak boleh sama-sama mengubah main hand tanpa koordinasi.
+- Handoff tidak boleh mengubah task owner ketika action terkait masih memiliki state yang tidak dapat dipindahkan.
+- Inventory transfer harus mengunci inventory yang terlibat selama transaksi.
+
+Lock harus:
+- Memiliki owner dan expiry/deadline.
+- Dilepas pada success, failure, cancellation, atau timeout.
+- Tidak menimbulkan deadlock karena urutan lock yang tidak konsisten.
+- Dapat dibatalkan melalui emergency stop.
+
+Gunakan lock scope sekecil mungkin. Jangan mengunci seluruh Agent untuk action yang hanya membutuhkan satu resource.
+
+6. MINECRAFT CLIENT ADAPTER
+
+Client Adapter merupakan boundary antara model internal Sena dan library Minecraft.
+
+Interface konseptual:
+
+trait MinecraftClientAdapter {
+    async fn connect(&self, config: ClientConfig) -> Result<ConnectionInfo, ClientError>;
+    async fn disconnect(&self) -> Result<(), ClientError>;
+    async fn observe(&self) -> Result<WorldObservation, ClientError>;
+    async fn execute(&self, command: ClientCommand) -> Result<ClientCommandResult, ClientError>;
+}
+
+Kode di atas adalah contoh desain interface, bukan implementasi final yang dijamin cocok dengan versi crate tertentu.
+
+Adapter bertanggung jawab:
+- Connection lifecycle.
+- Authentication flow yang dikonfigurasi.
+- World/entity/block observation.
+- Movement dan interaction primitives.
+- Inventory/container events.
+- Chat/event intake.
+- Disconnect dan reconnect signaling.
+- Mapping error library ke error internal.
+
+Adapter tidak bertanggung jawab:
+- Memutuskan strategi Agent.
+- Mengubah task ownership.
+- Menentukan permission.
+- Memilih target combat berdasarkan kebijakan global.
+- Menyimpan knowledge tanpa Knowledge Engine.
+
+7. CLIENT CONNECTION LIFECYCLE
+
+DISCONNECTED
+    |
+    v
+CONNECTING
+    |
+    v
+AUTHENTICATING
+    |
+    v
+JOINING_WORLD
+    |
+    v
+SYNCHRONIZING
+    |
+    v
+READY
+    |
+    +--> DISCONNECTING --> DISCONNECTED
+
+Kegagalan dapat berpindah ke:
+- RETRY_WAIT
+- FAILED
+- DISABLED
+
+Aturan:
+- Reconnect memiliki batas percobaan dan exponential backoff.
+- Tidak boleh reconnect tanpa batas.
+- Saat disconnect, action yang tidak dapat dilanjutkan harus ditandai INTERRUPTED atau FAILED.
+- Task tidak otomatis dihapus hanya karena koneksi terputus.
+- Task ownership harus tetap konsisten dan dapat dipulihkan.
+- Setelah reconnect, Runtime melakukan state reconciliation sebelum melanjutkan action.
+- Jangan menganggap posisi, inventory, atau entity state lama masih akurat.
+
+8. MODULE SYSTEM
+
+Module adalah unit kemampuan gameplay yang dapat diaktifkan, dinonaktifkan, diuji, dan diberi permission secara terpisah.
+
+Module awal yang direncanakan:
+- reflex
+- survival
+- gathering
+- mining
+- exploration
+- combat
+- building
+- logistics
+- social
+
+Setiap Module harus memiliki manifest atau identifier yang mendefinisikan:
+- module_id
+- version
+- compatibility
+- required_capabilities
+- required_permissions
+- action_types
+- event_subscriptions
+- resource_claims
+- configuration_schema
+- safety_constraints
+- dependencies
+- lifecycle hooks
+
+Module tidak boleh memiliki akses langsung ke client socket atau packet transport.
+
+9. MODULE LIFECYCLE
+
+DISCOVERED
+  -> VALIDATING
+  -> LOADED
+  -> ENABLED
+  -> RUNNING
+  -> STOPPING
+  -> DISABLED
+
+Status tambahan:
+- REJECTED
+- FAILED
+- QUARANTINED
+
+Module Manager:
+- Membaca manifest.
+- Memeriksa versi dan dependency.
+- Memvalidasi permission.
+- Membuat module context.
+- Mengatur event subscription.
+- Menangani enable/disable.
+- Mencatat error dan metrics.
+
+Module tidak boleh:
+- Mengubah Safety Gate.
+- Menambah permission sendiri.
+- Mengambil alih task milik Agent lain.
+- Mengubah global policy.
+- Menyimpan knowledge langsung ke database tanpa pipeline.
+- Menjalankan action di luar Action Executor.
+
+10. MODULE CONTEXT & API
+
+Module menerima context terbatas:
+- AgentSnapshot
+- TaskContext
+- MemoryQuery API
+- ActionProposal API
+- GroupCommunication API
+- ExperienceRecord API
+- ModuleConfig
+- CancellationToken
+- TraceContext
+
+Module hanya boleh mengajukan action melalui ActionProposal API.
+
+Module tidak diberikan:
+- Raw client handle.
+- Database connection global.
+- API untuk mengubah policy.
+- API untuk menulis permission.
+- API untuk mem-bypass validator.
+
+11. EVENT SYSTEM
+
+Event yang dapat diterima Module:
+- AgentStateChanged
+- WorldObservationUpdated
+- EntityDetected
+- ThreatDetected
+- InventoryChanged
+- TaskAssigned
+- TaskProgressChanged
+- AssistanceRequested
+- HandoffRequested
+- ActionCompleted
+- ActionFailed
+- ConnectionLost
+- ConnectionRestored
+- EmergencyTriggered
+
+Event harus memiliki:
+- event_id
+- event_type
+- source
+- timestamp
+- correlation_id
+- schema_version
+- payload
+
+Event dari chat pemain atau sumber eksternal harus diperlakukan sebagai data tidak tepercaya. Event tersebut tidak boleh secara langsung mengubah policy, permission, system prompt, atau task ownership.
+
+12. ERROR HANDLING & RECOVERY
+
+Error dikelompokkan menjadi:
+- TRANSIENT: timeout jaringan, server sementara tidak merespons.
+- PERMANENT: parameter invalid, capability tidak tersedia.
+- SAFETY: tindakan ditolak policy atau Safety Gate.
+- STATE_CONFLICT: task ownership atau resource lock berubah.
+- CLIENT: library/client error.
+- MODULE: module panic atau gagal.
+- INTERNAL: kesalahan runtime yang tidak terklasifikasi.
+
+Kebijakan:
+- Retry hanya untuk error yang retryable.
+- Retry harus memiliki limit dan backoff.
+- Action non-idempotent tidak boleh diulang tanpa reconciliation.
+- Module panic harus diisolasi dan dicatat.
+- Module gagal berulang dapat masuk QUARANTINED.
+- Agent Runtime harus tetap berada pada state valid setelah error.
+- Emergency stop membatalkan action yang dapat dibatalkan dan menghentikan penerimaan action baru.
+
+13. EMERGENCY STOP
+
+Emergency Stop dapat dipicu oleh:
+- Health kritis.
+- Risiko tinggi yang melampaui policy.
+- Koneksi atau state tidak konsisten.
+- Operator command yang terotorisasi.
+- Safety violation.
+- Runtime watchdog.
+
+Emergency Stop:
+1. Menandai Agent sebagai EMERGENCY.
+2. Membatalkan action yang cancellable.
+3. Menghentikan module yang tidak esensial.
+4. Melepaskan resource lock.
+5. Memilih tindakan recovery yang diizinkan, misalnya retreat atau disconnect.
+6. Mengirim alert dan audit event.
+7. Memerlukan kondisi pemulihan yang jelas sebelum kembali aktif.
+
+Emergency Stop tidak boleh digunakan untuk menghapus log atau menyembunyikan kegagalan.
+
+14. OBSERVABILITY
+
+Setiap Action dan Module harus menghasilkan:
+- Structured logs.
+- Metrics.
+- Traces.
+- Decision/action correlation.
+- Error classification.
+- Execution duration.
+- Retry count.
+- Safety Gate result.
+- Resource lock wait time.
+- Module health.
+
+Metric yang disarankan:
+- action_success_total
+- action_failure_total
+- action_timeout_total
+- action_cancel_total
+- action_duration_ms
+- safety_rejection_total
+- resource_lock_wait_ms
+- module_crash_total
+- reconnect_attempt_total
+- runtime_recovery_total
+
+Log tidak boleh menyimpan credential, token API, atau informasi sensitif.
+
+15. TESTING STRATEGY
+
+Unit test:
+- Action state transitions.
+- Parameter validation.
+- Resource lock.
+- Cancellation.
+- Timeout.
+- Module manifest validation.
+- Error classification.
+
+Integration test:
+- Agent Runtime → Planner → Safety Gate → Executor.
+- Adapter mock untuk memverifikasi command mapping.
+- Disconnect ketika action berjalan.
+- Reconnect dan state reconciliation.
+- Handoff saat action aktif.
+- Module disable saat sedang berjalan.
+
+Contract test:
+- Setiap adapter memenuhi contract internal.
+- Setiap Module menggunakan API resmi.
+- Event schema kompatibel.
+
+Minecraft server test:
+- Jalankan pada server test yang dikendalikan.
+- Verifikasi hasil dari observation server.
+- Uji mining, movement, inventory, survival, dan combat secara terpisah.
+- Catat versi Minecraft, library, dan konfigurasi.
+
+Acceptance criteria:
+- Tidak ada action dunia yang melewati Safety Gate.
+- Action memiliki state terminal yang valid.
+- Timeout tidak meninggalkan lock.
+- Disconnect tidak menghasilkan task ownership ganda.
+- Module tidak memiliki akses raw ke client.
+- Error Module tidak menjatuhkan seluruh Hive.
+- Hasil action berasal dari observation, bukan asumsi bahwa request sukses.
+
+16. IMPLEMENTATION ORDER
+
+Stage 1:
+- ActionRequest, ActionPlan, ActionResult.
+- State machine action.
+- Action Scheduler dasar.
+
+Stage 2:
+- Resource lock dan cancellation.
+- Error classification dan timeout.
+
+Stage 3:
+- Minecraft Client Adapter boundary.
+- Connection lifecycle dan reconciliation.
+
+Stage 4:
+- Module manifest dan Module Manager.
+- Module context terbatas.
+
+Stage 5:
+- Event integration.
+- Emergency Stop.
+- Structured tracing.
+
+Stage 6:
+- Unit, contract, integration, dan server tests.
+
+17. NON-GOALS
+
+Part ini tidak mengimplementasikan:
+- Simulator 100 Tahun.
+- Training model melalui simulasi.
+- Distributed multi-node runtime.
+- Dashboard web/Discord.
+- Hot reload production.
+- Plugin sandboxing tingkat OS.
+
+Fitur tersebut dapat dibahas pada part berikutnya atau roadmap, setelah fondasi eksekusi dan dokumentasi utama selesai.
+
+18. FINAL PRINCIPLE
+
+Sena harus dapat menjelaskan setiap tindakan:
+- Siapa yang mengajukan?
+- Untuk task apa?
+- Berdasarkan state dan memory apa?
+- Module mana yang meminta?
+- Safety Gate memberikan keputusan apa?
+- Resource apa yang digunakan?
+- Apa yang benar-benar terjadi di Minecraft?
+- Bagaimana sistem pulih jika tindakan gagal?
+
+Jika pertanyaan tersebut tidak dapat dijawab melalui data dan trace, maka action lifecycle belum dianggap selesai.
