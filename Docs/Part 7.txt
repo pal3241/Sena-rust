@@ -1,0 +1,317 @@
+SENA — PART 7
+VERIFICATION, RELIABILITY, SECURITY, DEPLOYMENT & RELEASE ENGINEERING
+
+Status: Architecture and engineering standard.
+Prerequisite: Parts 1–6.
+Important: This document defines how quality is demonstrated. It does not claim the current repository has passed all checks. The 100-Year Simulator remains postponed until Sena and its documentation are complete.
+
+1. PURPOSE
+Define quality gates, test strategy, security boundaries, reliability/recovery, configuration, secrets, storage integrity, backup/restore, deployment modes, CI/CD, release process, observability, and production readiness.
+
+2. ENGINEERING PRINCIPLES
+- Never claim tested without test evidence.
+- cargo build success alone does not mean production-ready.
+- Safety policy cannot be disabled through ordinary configuration.
+- External input is untrusted.
+- Failures must be diagnosable.
+- Unknown state must be marked uncertain.
+- Rollback must be planned before rollout.
+- Data/knowledge require version, provenance, and compatibility.
+- Default deployment is single-process, least-privilege, conservative autonomy.
+- Feature maturity must be represented honestly.
+
+3. QUALITY GATES
+Gate A: cargo fmt --check
+Gate B: cargo clippy --workspace --all-targets -- -D warnings
+Gate C: cargo check --workspace and cargo build --workspace
+Gate D: cargo test --workspace
+Gate E: integration and contract tests
+Gate F: dependency/security review, secret scan, unsafe-code review, policy tests
+Gate G: controlled Minecraft test-server verification
+Gate H: release version, changelog, migration check, rollback plan, checksums
+
+A gate not executed or not passed must be marked BLOCKED or NOT VERIFIED. Do not infer PASS.
+
+4. TESTING PYRAMID
+Unit tests:
+pure logic, state transitions, scoring, policy predicates, serialization, validation.
+
+Component tests:
+Decision Engine, Safety Gate, memory/knowledge, task manager, scheduler, module manager.
+
+Contract tests:
+Minecraft adapter, AI provider, module API, event schema, storage repository.
+
+Integration tests:
+runtime pipeline, task lifecycle, assistance/handoff, storage transaction, reconnect/reconciliation.
+
+End-to-end:
+Sena connects to a controlled test server, performs bounded task, observes result, records experience, and recovers from failure.
+
+Soak tests:
+memory growth, task backlog, reconnect loops, lock leaks, long-running state consistency.
+
+5. TEST ENVIRONMENTS & FIXTURES
+Separate unit, local integration, test server, staging, and production environments.
+
+Fixtures should include versioned:
+world observations, inventory snapshots, entity/threat snapshots, task graphs, event sequences, policy cases, and failure scenarios.
+
+Fixtures require provenance. Do not use private public-server data without permission.
+
+6. PROPERTY & FUZZ TESTS
+Invariants:
+- No action without required permission.
+- Task has one authoritative owner.
+- Handoff without acceptance never commits.
+- Terminal action state never returns to RUNNING.
+- Resource reservation is non-negative and within available amount.
+- Task graph contains no cycle.
+- Invalid event schema is rejected.
+- Revoked knowledge cannot become trusted after invalidation.
+- External text cannot change policy or permissions.
+
+Fuzz:
+action parameters, event decoder, module manifest, AI output parser, config parser, storage serialization.
+
+Fuzz tests must be isolated and must not send disruptive traffic to public servers.
+
+7. SAFETY VERIFICATION
+Safety Gate is mandatory.
+
+Verification:
+- Unit test every rule.
+- Negative tests for prohibited actions.
+- Property-based tests for invariants.
+- Fuzz untrusted input.
+- Review policy changes.
+- Optional formal verification (Kani/CBMC) for suitable code.
+
+Safety decision:
+ALLOW, REJECT, DEFER, REQUIRE_APPROVAL.
+
+Audit fields:
+action_id, policy_version, rule_ids, decision, reason_code, context_version, timestamp.
+
+For high-risk actions, unavailable policy/context must fail closed. Validator failure must not trigger permissive fallback.
+
+8. SECURITY THREAT MODEL
+Assets:
+Minecraft session credentials, AI keys, Discord token, task ownership, Agent identity, memory/knowledge, resource ledger, policy/config, local database.
+
+Threats:
+prompt injection from chat/world text, knowledge poisoning, malicious module, forged/stale task event, duplicate handoff, API key leakage, database corruption, dependency compromise, unauthorized dashboard command, resource exhaustion.
+
+Controls:
+least privilege, secret provider, no secrets in logs, input provenance, strict schema validation, permission check at action boundary, authorized operator commands, dependency review, backup integrity, module allowlist/compatibility.
+
+9. TRUST BOUNDARIES
+Player chat: data only; cannot set policy, grant authority, or issue unrestricted action.
+
+LLM: proposes structured plan only; schema, capability, and Safety Gate validation required. No arbitrary shell/code execution.
+
+Module: restricted Module Context; no raw client handle, policy mutation, or direct trusted-knowledge writes.
+
+Group/Hive messages: authenticated, versioned, deduplicated; ownership changes require authoritative transaction.
+
+10. CONFIGURATION
+Layers:
+1. Safe built-in defaults.
+2. Local config.
+3. Environment overrides for deployment.
+4. Secret provider.
+
+Categories:
+client, runtime limits, AI, safety, storage, observability, module enablement, group/Hive.
+
+Rules:
+- Validate at startup.
+- Unknown critical key causes clear error.
+- Safety constraints cannot be weakened silently.
+- Config schema is versioned.
+- Migration is explicit.
+- Reload only settings declared reloadable.
+- Policy change requires authorization and audit.
+
+11. SECRETS
+Secrets include Minecraft session, AI API keys, Discord token, and database credentials.
+
+Requirements:
+- Never commit secrets.
+- .env.example contains placeholders only.
+- Redact headers/tokens from logs.
+- Restrict file permissions.
+- Rotate compromised keys.
+- Separate provider keys by purpose when possible.
+- Never store secrets in memory or knowledge.
+- Limit each secret to the component that needs it.
+
+12. STORAGE & MIGRATIONS
+Requirements:
+- Schema version table.
+- Transactional migrations.
+- Constraints for ownership and idempotency.
+- Backup before destructive migration.
+- Test migration from supported prior version.
+- Startup schema compatibility check.
+
+Migration:
+CHECK VERSION -> BACKUP -> APPLY -> VERIFY -> COMMIT.
+Failure -> ROLLBACK or RESTORE.
+
+SQLite initial deployment:
+- One process owns writes unless coordination is explicitly implemented.
+- WAL where appropriate.
+- Busy timeout.
+- Short transactions.
+- Avoid SQLite on unreliable network filesystem.
+
+13. BACKUP & RESTORE
+Backup:
+database, config without secrets, module config, knowledge/memory, important audit records.
+
+Policy:
+retention, timestamp, schema version, checksum, encryption if required, separate copy.
+
+Restore:
+1. Stop runtime.
+2. Validate backup.
+3. Restore to isolated location.
+4. Verify schema and consistency.
+5. Reconcile task ownership and leases.
+6. Refresh/revoke stale sessions.
+7. Start in safe mode.
+8. Verify Minecraft state before resuming.
+
+Backup is not proven until restore has been tested.
+
+14. DEPLOYMENT MODES
+Development:
+debug logs, mocks allowed, test credentials, unsafe actions disabled.
+
+Local single-Agent:
+one process, SQLite, limited autonomy, local monitoring, explicit server allowlist.
+
+Local Hive:
+shared authoritative task/storage service, coordination event bus, ownership/resource consistency, failover tests.
+
+Distributed:
+not supported until authenticated transport, durable messaging, distributed ownership, leader election, observability, and runbooks are implemented and verified.
+
+15. HEALTH & WATCHDOG
+Health states:
+STARTING, HEALTHY, DEGRADED, RECOVERING, UNHEALTHY, STOPPING.
+
+Checks:
+client connection, event loop, action queue age, storage, Safety Gate, module health, ownership lease, AI provider (AI is optional).
+
+Watchdog:
+detect stalled loops, cancel stuck action safely, trigger recovery, avoid restart storm, backoff, preserve crash diagnostics, enter safe mode after repeated failures.
+
+16. OBSERVABILITY
+Logs:
+structured, timestamp, level, component, agent_id, trace_id, error code. No secrets.
+
+Metrics:
+uptime, reconnects, action success/failure/timeout, safety rejection, queue depth/age, task completion, module crash, storage latency, AI latency/cost/failure, memory usage.
+
+Trace:
+Decision -> Plan -> Safety Gate -> Schedule -> Execute -> Observe -> Experience.
+
+Alerts:
+repeated reconnect, Safety Gate unavailable, ownership conflict, queue backlog, storage errors, module crash loop, rejection spike, AI budget exceeded.
+
+17. AI PROVIDER RELIABILITY
+AI must not be a single point of failure for basic survival.
+
+Controls:
+timeout, retry limit, rate limit, budget cap, circuit breaker, structured output validation, provider fallback, deterministic local fallback.
+
+Provider failure may reduce planning capability but must not disable Safety Gate or reflex behavior.
+
+Minimize external payload and redact sensitive identifiers.
+
+18. CI/CD
+Suggested CI:
+1. checkout
+2. setup Rust toolchain
+3. dependency cache
+4. fmt check
+5. clippy
+6. check
+7. test
+8. dependency audit
+9. build artifacts
+10. upload test reports
+
+Release pipeline:
+build from tagged commit, verify version/changelog, generate checksums, publish artifacts, attach notes, record known limitations, preserve rollback artifact.
+
+CI must not use production credentials or connect to public Minecraft servers.
+
+19. VERSIONING & RELEASE
+Use semantic versioning:
+MAJOR: incompatible API/config/data migration.
+MINOR: backward-compatible feature.
+PATCH: backward-compatible fix.
+
+Release checklist:
+- Mandatory gates pass.
+- Known problems reviewed.
+- Migration tested.
+- Config examples updated.
+- Docs match behavior.
+- Security review done.
+- Backup/restore verified for data changes.
+- Rollback exists.
+- Artifact checksum published.
+
+20. FEATURE MATURITY
+Label each feature:
+DESIGN_ONLY
+SCAFFOLDED
+IMPLEMENTED
+UNIT_TESTED
+INTEGRATION_TESTED
+SERVER_VERIFIED
+PRODUCTION_READY
+
+Scaffolded interfaces must not be presented as working features. README/dashboard must show actual maturity.
+
+21. PRODUCTION READINESS
+Production-ready applies only to a defined deployment scope and requires:
+- Build/test gates pass on release commit.
+- Safety invariants have evidence.
+- Credentials handled securely.
+- Action outcomes verified from observation.
+- Ownership/handoff invariants hold.
+- Disconnect/storage recovery tested.
+- Backup restore exercised.
+- Logs/metrics diagnose failure.
+- Known limitations documented.
+- Deployment scope explicit.
+- Rollback possible.
+
+One-Agent readiness does not imply distributed Hive readiness.
+
+22. ALIGNMENT WITH KNOWN_PROBLEMS.md
+This document defines verification/remediation workflow for existing issues:
+Safety Gate verification, revocation propagation, LLM/VLM validation, learning pipeline, combat/pathfinding, leader failover, communication reliability, recovery, benchmarks, and CI/CD.
+
+KNOWN_PROBLEMS.md remains the source of truth. Do not mark an issue resolved without evidence and update of that file.
+
+23. IMPLEMENTATION ORDER
+1. CI basics: fmt, check, test.
+2. Fixtures and unit/contract tests.
+3. Integration harness and test server.
+4. Security baseline and secret handling.
+5. Storage migration and backup/restore.
+6. Health, watchdog, observability.
+7. Release/version/artifact pipeline.
+8. Readiness review against KNOWN_PROBLEMS.md.
+
+24. NON-GOALS
+No 100-Year Simulator, model training, distributed production infrastructure, full dashboard, automatic policy mutation, or public-server stress testing.
+
+FINAL PRINCIPLE
+A trustworthy release is proven, not declared: actions are authorized, outcomes observed, failures contained, state consistent, knowledge traceable, recovery repeatable, and release claims supported by test evidence.
