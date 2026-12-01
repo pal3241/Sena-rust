@@ -1,0 +1,254 @@
+SENA — PART 6
+HIVE COORDINATION, GLOBAL TASK NETWORK, ASSISTANCE & HANDOFF
+
+Status: Architecture document. Continues Parts 1–5.
+Note: This part formalizes cross-Agent and cross-Group coordination. The 100-Year Simulator remains postponed until Sena and its documentation are complete.
+
+1. PURPOSE
+Define how Hive converts global goals into executable tasks; assigns work; maintains authoritative ownership; coordinates assistance and handoff; reserves resources; handles priority, failure, and recovery; and records collective experience.
+
+Hive coordinates goals and ownership. Agent Runtime still performs local perception, decision, Safety Gate validation, and action execution. Hive must never bypass Part 4 Safety Gate or Part 5 Action Executor.
+
+2. CONTROL HIERARCHY
+Hive Coordinator
+- Global goals and policy references
+- Global Task Network
+- Swarm Registry
+- Resource Coordination
+- Hive Memory/Knowledge
+- Monitoring and recovery
+
+Global Goal -> Task Graph -> Group Task -> Agent Task -> Action Plan -> Executor.
+
+Hive does not issue movement ticks. It delegates bounded tasks with measurable success conditions.
+
+3. GLOBAL GOAL
+GlobalGoal fields:
+goal_id, authority, description, success_conditions, constraints, priority, deadline, scope, policy_reference, version, status.
+
+Goal states:
+DRAFT -> ACTIVE -> COMPLETED / FAILED / CANCELLED / PAUSED.
+
+Goals must be decomposed into tasks. Free-form goals are not sent directly to the Minecraft client.
+
+4. GLOBAL TASK NETWORK
+The Global Task Network (GTN) is a directed acyclic graph of tasks.
+
+Task fields:
+task_id, parent_task_id, goal_id, task_type, success_conditions, preconditions, dependencies, required_capabilities, resource_requirements, location/region, priority, deadline, owner_type, owner_id, ownership_version, lease_expiry, status, version.
+
+Dependency types:
+- FINISH_TO_START
+- START_TO_START
+- FINISH_TO_FINISH
+- OPTIONAL_DEPENDENCY (only when policy permits)
+
+Reject cyclic graphs, invalid dependencies, and contradictory parent/child task states.
+
+5. TASK STATES
+PROPOSED -> VALIDATED -> READY -> ASSIGNED -> ACCEPTED -> IN_PROGRESS -> COMPLETED.
+
+Alternative states:
+FAILED, CANCELLED, BLOCKED, EXPIRED, NEEDS_REPLAN.
+
+COMPLETED requires verified success criteria/evidence. A status message alone is not proof.
+
+6. AUTHORITATIVE OWNERSHIP
+A task has exactly one authoritative owner at a time: Hive, Group, or Agent.
+
+Ownership record:
+task_id, owner_type, owner_id, ownership_version, lease_expiry, accepted_at, last_heartbeat, transfer_state.
+
+Rules:
+- Authoritative Task Store is the source of truth.
+- Ownership updates use a transaction or compare-and-swap.
+- Owner sends heartbeat.
+- Lease expiry triggers reconciliation; it must not create two owners.
+- Cache is not authoritative.
+- Old owner loses authority after transfer commit.
+- Recovery preserves validated progress.
+
+7. ASSIGNMENT
+Assignment flow:
+1. GTN selects READY tasks.
+2. Capability Matcher identifies eligible Agent/Group.
+3. Scheduler scores candidates.
+4. Task Store creates assignment proposal.
+5. Proposed owner accepts or declines.
+6. Store commits ownership/version.
+7. Owner executes and reports progress.
+8. Completion is verified.
+
+Scoring factors:
+capability match, distance, health, workload, inventory, group composition, connectivity, risk, deadline, and continuity.
+
+Do not optimize distance alone. A nearby Agent may be incapable or unsafe.
+
+8. ASSISTANCE
+Assistance is temporary help; it does not transfer task ownership.
+
+AssistanceRequest:
+request_id, task_id, requester_id, requested_capabilities, reason, urgency, expected_duration, safe_approach, expiry, status.
+
+Flow:
+REQUESTED -> MATCHING -> OFFERED -> ACCEPTED -> ACTIVE -> COMPLETED.
+Alternate: DECLINED, EXPIRED, CANCELLED.
+
+The owner remains owner. Helper receives a limited support assignment and scope. Helper cannot cancel the primary task, change ownership, alter policy, or continue after the request expires. Owner integrates the result and closes assistance.
+
+9. HANDOFF
+Handoff explicitly transfers task ownership.
+
+HandoffRequest:
+handoff_id, task_id, current_owner, proposed_owner, reason, task_snapshot, checkpoint, outstanding_actions, resource_ledger, ownership_version, expiry, status.
+
+Protocol:
+1. Current owner requests transfer.
+2. Conflicting task mutation is temporarily frozen.
+3. Owner prepares checkpoint.
+4. Proposed owner checks capability, safety, and freshness.
+5. Proposed owner ACCEPTS or REJECTS.
+6. On acceptance, authoritative transaction checks ownership_version and lease, commits new owner, increments version, and revokes old owner.
+7. New owner reconciles state and confirms.
+8. Handoff completes only after confirmation.
+
+No acceptance means no transfer. A sent message is not a completed handoff. On rejection/timeout, current ownership remains unless recovery policy explicitly reassigns after lease reconciliation.
+
+10. HANDOFF CHECKPOINT
+Minimum checkpoint:
+- Task progress and completed steps
+- Location/region and timestamp
+- Obstacles and hazards
+- Relevant inventory/resources
+- Active action status
+- Unresolved dependencies
+- Group members involved
+- Recent observations
+- Knowledge references/provenance
+- Safety constraints and deadline
+
+Stale values must be marked stale. Include schema version and integrity identifier.
+
+11. RESOURCE COORDINATION
+Resource request:
+resource_type, quantity, requester, task_id, priority, location, deadline, reservation_id.
+
+States:
+REQUESTED -> RESERVED -> DELIVERED / CONSUMED.
+Other outcomes: RELEASED, EXPIRED, FAILED.
+
+Resource Manager:
+- Tracks owned, reserved, available, and estimated stock separately.
+- Prevents double reservation.
+- Uses expiring reservations.
+- Records transfers in a ledger.
+- Verifies actual inventory before confirming delivery.
+- Applies group sharing permissions and consent.
+- Marks unverified reports with confidence.
+
+12. PRIORITY & PREEMPTION
+Priority classes:
+EMERGENCY, CRITICAL, HIGH, NORMAL, LOW, BACKGROUND.
+
+Priority considers safety urgency, goal importance, deadline slack, dependency impact, scarcity, and interruption cost.
+
+Only preemptible tasks may be interrupted. Checkpoint task, cancel active action through Part 5, and replan. Preemption does not change ownership. Emergency priority never bypasses Safety Gate.
+
+13. DEADLOCK PREVENTION
+Potential causes: circular dependencies, resource waits, handoff waiting on stuck action, inconsistent lock order, assistance waiting on owner.
+
+Controls:
+- DAG validation
+- Global resource lock ordering
+- Lease and timeout
+- Wait-for graph detection
+- Reservation rollback
+- Bounded retry
+- Replan when dependency cannot be satisfied
+
+14. GROUP LEADERSHIP & FAILOVER
+Leader coordinates local plans and progress but does not own every Agent task.
+
+Leader eligibility considers capability and health. Leadership record includes leader_id, epoch/term, lease, and registry version.
+
+Failover:
+1. Detect expired heartbeat/lease.
+2. Group enters LEADER_RECOVERY.
+3. Select eligible candidate with deterministic tie-break.
+4. Commit new leader and increment epoch.
+5. Members accept only current epoch.
+6. Reconcile tasks and resources.
+
+Old leader messages with stale epoch are rejected. Leader change does not automatically transfer individual task ownership.
+
+15. COLLECTIVE EXPERIENCE
+Collective report includes observation, reporter, context, task/action reference, outcome evidence, confidence, trust/provenance, and compatibility scope.
+
+Pipeline:
+RAW -> SANITIZE -> DEDUPLICATE -> CONTEXT CHECK -> VALIDATE -> APPROVE or QUARANTINE -> KNOWLEDGE.
+
+A single unusual report is not automatically global knowledge or a new strategy.
+
+16. SECURITY
+- Chat and world text are untrusted data.
+- Group messages cannot change policy or permissions.
+- Task assignment requires authority.
+- Handoff requires current-owner request and new-owner acceptance.
+- Stale ownership version is rejected.
+- External input cannot grant capability.
+- Coordination mutations produce audit events.
+- Anomalous Agent may be restricted/quarantined while preserving evidence.
+
+17. STORAGE
+Entities:
+goals, tasks, dependencies, ownership, assignments, assistance, handoff, resource reservations, resource ledger, leadership, coordination events.
+
+Transactions required for:
+assignment commit, ownership transfer, reservation, leader epoch, task completion.
+
+SQLite initial deployment must use transactions and constraints. Distributed storage is a later deployment concern.
+
+18. OBSERVABILITY
+Metrics:
+task_assignment_latency, task_acceptance_rate, task_completion_rate, replan_rate, assistance_response_time, handoff_success_rate, ownership_conflict_count, resource_conflict_count, failover_duration, blocked_task_age.
+
+Events include goal_id, task_id, group_id/agent_id where relevant, event_id, timestamp, version, and trace_id.
+
+19. TESTS & ACCEPTANCE
+Unit tests: DAG cycle, priority, lease, ownership CAS, assistance scope, handoff, reservation, leader epoch.
+
+Integration tests:
+- Goal -> task -> assignment -> verified completion
+- Assistance without ownership change
+- Handoff with acceptance and atomic transfer
+- Owner disconnect
+- Leader failover
+- Duplicate messages
+- Stale cache/event
+- Inventory mismatch during resource transfer
+
+Acceptance:
+- Never two authoritative owners.
+- Assistance never transfers ownership.
+- Handoff never commits without acceptance.
+- Stale versions are rejected.
+- Recovery preserves validated progress.
+- Reservations do not exceed confirmed available stock.
+- Only current leader epoch is accepted.
+- Transfers are auditable.
+
+20. IMPLEMENTATION ORDER
+1. Goal/task models and DAG.
+2. Task store, ownership version, leases.
+3. Capability matcher and assignment.
+4. Assistance protocol.
+5. Handoff transaction/checkpoint.
+6. Resource reservation/ledger.
+7. Leader failover/recovery.
+8. Metrics and integration tests.
+
+21. NON-GOALS
+No 100-Year Simulator, distributed production implementation, dashboard UI, autonomous policy mutation, or unrestricted player command execution.
+
+FINAL PRINCIPLE
+Hive coordination preserves traceable goals, single ownership, distinct assistance/handoff semantics, consistent resources, recoverable groups, provenance-aware collective knowledge, and mandatory Safety Gate enforcement.
