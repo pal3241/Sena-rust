@@ -1,0 +1,18 @@
+[package]
+name = "sena-knowledge"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+sena-core = { path = "../sena-core" }
+sena-experience = { path = "../sena-experience" }
+sena-memory = { path = "../sena-memory" }
+tokio = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+parking_lot = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }

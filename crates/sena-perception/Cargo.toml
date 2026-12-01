@@ -1,0 +1,17 @@
+[package]
+name = "sena-perception"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+sena-core = { path = "../sena-core" }
+sena-client = { path = "../sena-client" }
+tokio = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+parking_lot = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+nalgebra = { workspace = true }

@@ -1,0 +1,844 @@
+SENA — ARSITEKTUR SISTEM LENGKAP
+
+PART 1 — PROJECT FOUNDATION & CORE ARCHITECTURE
+
+Status: Draft arsitektur
+Bahasa utama: Rust
+Minecraft client framework: Azalea
+Jenis sistem: Multi-agent, multi-swarm, collective intelligence
+Fokus: Autonomous agents, group coordination, global hive memory, learning, dan safety
+
+---
+
+1. PROJECT OVERVIEW
+
+Sena adalah proyek bot Minecraft multi-agent yang dibangun dari awal menggunakan Rust.
+
+Sena dirancang sebagai sistem kecerdasan kolektif yang terdiri dari banyak agent independen, kelompok kerja, swarm, dan Hive Coordinator.
+
+Setiap agent memiliki kemampuan untuk memahami lingkungan, membuat keputusan, menjalankan tugas, dan mengevaluasi hasil tindakannya.
+
+Agent tidak bekerja secara terisolasi. Mereka dapat membentuk kelompok, membagi tugas, meminta bantuan, melakukan handoff, berbagi pengalaman, dan menggunakan knowledge yang diperoleh agent lain.
+
+Sena memiliki tiga tingkat kecerdasan utama:
+
+1. Individual Intelligence
+2. Group Intelligence
+3. Collective Intelligence
+
+Individual Intelligence memungkinkan satu bot bertindak secara mandiri.
+
+Group Intelligence memungkinkan beberapa bot bekerja sama sebagai satu unit.
+
+Collective Intelligence memungkinkan seluruh Hive belajar dari pengalaman individual maupun kelompok dan menggunakan knowledge tersebut untuk meningkatkan kemampuan agent lain.
+
+Sena tidak bergantung sepenuhnya pada Large Language Model. Sistem harus tetap mampu beroperasi menggunakan algoritma lokal seperti Finite State Machine, Behavior Tree, Utility AI, pathfinding, rule-based decision system, dan model neural network kecil.
+
+LLM digunakan sebagai komponen tambahan untuk perencanaan tingkat tinggi, bukan sebagai pengendali langsung seluruh tindakan bot.
+
+1.1 Clean-Slate Architecture
+
+Sena merupakan proyek baru yang dibangun dari awal.
+
+Runtime, memory, configuration, policy, dan behavior system dari proyek lama tidak diwariskan secara otomatis.
+
+Pengalaman proyek sebelumnya hanya dapat digunakan sebagai referensi teknis setelah ditinjau dan dibersihkan.
+
+Sena tidak boleh mengimpor perilaku runtime, knowledge, atau konfigurasi yang belum diverifikasi dari sistem lama.
+
+Semua sistem utama dirancang ulang dengan struktur yang lebih modular, dapat diuji, dan memiliki batas keamanan yang jelas.
+
+1.2 Core Objectives
+
+Sena harus mampu:
+
+- Mengendalikan beberapa bot Minecraft.
+- Mengelola agent dengan kemampuan berbeda.
+- Membentuk kelompok secara dinamis.
+- Mengatur swarm berdasarkan objective.
+- Membagi tugas antaragent.
+- Meminta dan memberikan bantuan.
+- Melakukan handoff task beserta context.
+- Mengelola resource kelompok.
+- Menyimpan pengalaman individual dan kelompok.
+- Mengubah pengalaman menjadi knowledge.
+- Memvalidasi knowledge sebelum digunakan secara luas.
+- Belajar dari keberhasilan dan kegagalan.
+- Menggunakan LLM jika tersedia.
+- Tetap beroperasi tanpa LLM.
+- Berjalan secara lokal maupun terdistribusi.
+- Melindungi sistem dari manipulation dan memory poisoning.
+
+1.3 Non-Goals for Initial Development
+
+Sena tidak akan langsung dibangun sebagai distributed system berskala besar.
+
+Tahap awal tidak membutuhkan:
+
+- Multi-machine replication.
+- Distributed database yang kompleks.
+- Dynamic code execution untuk semua module.
+- Online model training tanpa evaluasi.
+- LLM untuk setiap tindakan.
+- Autonomous modification terhadap safety policy.
+- Knowledge sharing tanpa validasi.
+
+Kompleksitas tersebut akan ditambahkan setelah core system stabil.
+
+---
+
+2. ARCHITECTURAL PRINCIPLES
+
+2.1 Rust-First
+
+Rust menjadi bahasa utama untuk:
+
+- Agent Runtime.
+- Group Intelligence.
+- Swarm Coordination.
+- Task Scheduling.
+- Hive Memory.
+- Knowledge Management.
+- Decision System.
+- Safety Policy.
+- Communication Protocol.
+- Storage Interface.
+
+Rust dipilih untuk memberikan kontrol terhadap memory, concurrency, dan struktur sistem.
+
+2.2 Modular Architecture
+
+Setiap subsistem memiliki tanggung jawab dan interface yang jelas.
+
+Subsystem tidak boleh saling mengakses internal implementation secara bebas.
+
+Interaksi dilakukan melalui:
+
+- Public API.
+- Events.
+- Commands.
+- Shared data contracts.
+- Defined service interfaces.
+
+2.3 Event-Driven Architecture
+
+Sena menggunakan event-driven architecture untuk komunikasi internal.
+
+Contoh event:
+
+- AgentConnected
+- AgentDisconnected
+- TaskAssigned
+- TaskCompleted
+- HelpRequested
+- HandoffAccepted
+- KnowledgePublished
+- KnowledgeRevoked
+
+Event menyatakan sesuatu telah terjadi.
+
+Command meminta komponen atau agent melakukan sesuatu.
+
+Pemisahan event dan command membantu menjaga state, audit trail, serta koordinasi tetap konsisten.
+
+2.4 Safety-First
+
+Semua tindakan yang berpotensi berdampak harus melewati policy dan safety checks.
+
+LLM, knowledge, module, maupun agent lain tidak boleh melewati Safety Gate.
+
+2.5 LLM-Optional
+
+LLM bukan dependency wajib untuk menjalankan core system.
+
+Jika provider LLM tidak tersedia, Sena tetap dapat menggunakan:
+
+- FSM.
+- Behavior Tree.
+- Utility AI.
+- Rule-based decision system.
+- Local learning model.
+- Hive Memory.
+- Pathfinding.
+- Task scheduler.
+
+2.6 Collective Learning
+
+Pengalaman dari satu agent dapat menjadi referensi bagi agent lain.
+
+Pengalaman kelompok dapat menjadi knowledge global setelah dievaluasi.
+
+Knowledge harus memiliki provenance, context, confidence, version, dan validation status.
+
+2.7 Distributed-Ready
+
+Arsitektur harus memungkinkan komponen dipisahkan ke beberapa process atau machine di masa depan.
+
+Namun, tahap awal tetap menggunakan deployment sederhana agar pengembangan dan debugging lebih mudah.
+
+2.8 Observable and Testable
+
+Setiap keputusan penting harus dapat ditelusuri.
+
+Sena harus mampu menjelaskan:
+
+- Apa yang diamati.
+- Apa yang sedang dikerjakan.
+- Knowledge apa yang digunakan.
+- Tindakan apa yang dipilih.
+- Mengapa tindakan tersebut dipilih.
+- Apakah tindakan berhasil.
+- Apa yang dipelajari dari hasilnya.
+
+---
+
+3. HIGH-LEVEL SYSTEM ARCHITECTURE
+
+Sena dibagi menjadi beberapa lapisan utama.
+
+                         SENA HIVE
+                            |
+                  Hive Coordinator
+                            |
+      +---------------------+----------------------+
+      |                     |                     |
+ Global Hive Memory   Global Task Network   Swarm Registry
+      |                     |                     |
+ Knowledge Engine     Task Scheduler       Group Intelligence
+      |                     |                     |
+      +---------------------+---------------------+
+                            |
+                    Swarm / Group Layer
+                            |
+          +-----------------+------------------+
+          |                 |                  |
+      Mining Group     Combat Group      Exploration Group
+          |                 |                  |
+          +-----------------+------------------+
+                            |
+                     Agent Runtime
+                            |
+      +---------------------+---------------------+
+      |                     |                     |
+  Perception           Intelligence          Safety / Policy
+      |                     |                     |
+  Local State          Decision / Plan        Safety Gate
+      |                     |                     |
+      +---------------------+---------------------+
+                            |
+                    Action Executor
+                            |
+                     Azalea Client
+                            |
+                    Minecraft Server
+
+3.1 SENA HIVE
+
+Hive merupakan lapisan kecerdasan dan koordinasi global.
+
+Hive bertanggung jawab atas:
+
+- Global objectives.
+- Global task coordination.
+- Swarm registry.
+- Knowledge distribution.
+- Global Hive Memory.
+- Collective learning.
+- Strategy evaluation.
+- Cross-group coordination.
+
+Hive tidak mengendalikan setiap gerakan bot secara langsung.
+
+Agent tetap memiliki autonomy lokal.
+
+3.2 SWARM / GROUP LAYER
+
+Swarm dan group merupakan unit kerja kolektif.
+
+Mereka bertanggung jawab atas:
+
+- Group formation.
+- Task allocation.
+- Shared task board.
+- Help and assistance.
+- Handoff.
+- Resource coordination.
+- Group communication.
+- Group memory.
+
+3.3 AGENT RUNTIME
+
+Agent Runtime adalah sistem yang mengendalikan satu bot Minecraft.
+
+Setiap agent memiliki:
+
+- Local state.
+- Perception.
+- Intelligence.
+- Current task.
+- Decision loop.
+- Safety policy.
+- Action executor.
+- Experience recorder.
+
+3.4 MINECRAFT CLIENT LAYER
+
+Minecraft Client Layer menjadi adapter antara core Sena dan server Minecraft.
+
+Layer ini bertanggung jawab atas:
+
+- Connection.
+- Session management.
+- World observation.
+- Entity observation.
+- Inventory observation.
+- Movement.
+- Interaction.
+- Action execution.
+
+Core Sena tidak boleh bergantung langsung pada detail internal client framework.
+
+---
+
+4. RUST WORKSPACE STRUCTURE
+
+Struktur workspace awal:
+
+sena/
+├── Cargo.toml
+├── Cargo.lock
+├── crates/
+│   ├── sena-app/
+│   ├── sena-core/
+│   ├── sena-protocol/
+│   ├── sena-config/
+│   ├── sena-observability/
+│   │
+│   ├── sena-hive/
+│   ├── sena-hive-memory/
+│   ├── sena-knowledge/
+│   ├── sena-learning/
+│   ├── sena-evaluator/
+│   │
+│   ├── sena-swarm/
+│   ├── sena-group/
+│   ├── sena-assistance/
+│   ├── sena-handoff/
+│   ├── sena-group-task/
+│   ├── sena-group-memory/
+│   │
+│   ├── sena-scheduler/
+│   ├── sena-task/
+│   ├── sena-agent/
+│   ├── sena-policy/
+│   ├── sena-safety/
+│   │
+│   ├── sena-client/
+│   ├── sena-perception/
+│   ├── sena-navigation/
+│   ├── sena-actions/
+│   ├── sena-combat/
+│   ├── sena-survival/
+│   │
+│   ├── sena-intelligence/
+│   ├── sena-decision/
+│   ├── sena-behavior/
+│   ├── sena-neural/
+│   ├── sena-llm/
+│   │
+│   └── sena-storage/
+│
+├── Modules/
+│   ├── reflex/
+│   ├── survival/
+│   ├── gathering/
+│   ├── mining/
+│   ├── exploration/
+│   ├── combat/
+│   ├── building/
+│   ├── logistics/
+│   └── social/
+│
+├── dashboard/
+│   └── discord/
+│
+├── docs/
+│   ├── architecture/
+│   ├── protocols/
+│   ├── security/
+│   └── operations/
+│
+├── tests/
+│   ├── integration/
+│   ├── simulation/
+│   └── regression/
+│
+└── examples/
+
+Struktur tersebut merupakan pembagian tanggung jawab konseptual.
+
+Pada tahap awal, beberapa crate dapat digabungkan jika pemisahan terlalu dini menambah kompleksitas.
+
+Tujuan utama adalah menjaga dependency graph tetap sehat dan setiap subsystem memiliki batas yang jelas.
+
+---
+
+5. CORE SYSTEM
+
+5.1 sena-core
+
+"Sena Core" menyediakan foundational types dan interfaces yang digunakan seluruh sistem.
+
+Tanggung jawab:
+
+- Agent identity.
+- Group identity.
+- Task identity.
+- Event definitions.
+- Command definitions.
+- Shared state contracts.
+- Core error types.
+- Capability definitions.
+- Runtime interfaces.
+
+Core tidak boleh berisi seluruh logic gameplay.
+
+5.2 sena-protocol
+
+Protocol menyediakan schema komunikasi internal dan eksternal.
+
+Tanggung jawab:
+
+- Message envelope.
+- Event schema.
+- Command schema.
+- Schema versioning.
+- Serialization.
+- Validation.
+- Correlation IDs.
+
+Protocol harus kompatibel dengan komunikasi lintas process di masa depan.
+
+5.3 sena-config
+
+Configuration system mengelola:
+
+- Minecraft connection.
+- Agent profiles.
+- Group settings.
+- LLM provider.
+- Local model settings.
+- Storage settings.
+- Safety settings.
+- Runtime limits.
+- Logging settings.
+
+Configuration tidak boleh mengizinkan perubahan safety policy melalui input tidak tepercaya.
+
+5.4 sena-observability
+
+Observability menyediakan:
+
+- Structured logging.
+- Metrics.
+- Decision traces.
+- Task traces.
+- Group traces.
+- Error reporting.
+- Runtime diagnostics.
+
+Semua subsistem penting harus menggunakan observability interface yang konsisten.
+
+---
+
+6. AGENT RUNTIME
+
+Agent Runtime merupakan pusat operasional satu bot.
+
+Setiap agent berjalan sebagai unit independen yang dapat:
+
+- Mengamati lingkungan.
+- Memahami kondisi lokal.
+- Mengelola task.
+- Mengambil keputusan.
+- Menjalankan action.
+- Meminta bantuan.
+- Melakukan handoff.
+- Menyimpan experience.
+
+6.1 Agent Identity
+
+Setiap agent memiliki identitas stabil:
+
+agent_id
+runtime_id
+server_id
+capabilities
+role
+group_memberships
+status
+
+"agent_id" tidak boleh bergantung hanya pada username Minecraft.
+
+Agent identity harus tetap dapat dikenali ketika runtime restart atau agent berpindah node.
+
+6.2 Agent Lifecycle
+
+Created
+   ↓
+Initializing
+   ↓
+Connecting
+   ↓
+Connected
+   ↓
+Active
+   ↓
+Stopping
+   ↓
+Stopped
+
+Status tambahan:
+
+- Reconnecting
+- Suspended
+- Failed
+- Recovering
+
+Lifecycle harus menangani disconnect, timeout, dan error tanpa menyebabkan task ownership menjadi tidak jelas.
+
+6.3 Agent Components
+
+Setiap agent terdiri dari:
+
+Agent Runtime
+├── Minecraft Client
+├── Perception
+├── Local State
+├── Task Manager
+├── Intelligence
+├── Decision System
+├── Safety Policy
+├── Action Executor
+├── Experience Recorder
+└── Local Knowledge Cache
+
+Komponen tersebut dapat berjalan dalam satu runtime loop atau beberapa task asynchronous Rust sesuai kebutuhan.
+
+6.4 Agent Autonomy
+
+Agent harus mampu menyelesaikan tugas lokal tanpa terus-menerus meminta instruksi Hive.
+
+Hive memberikan objective dan batasan.
+
+Agent menentukan tindakan lokal berdasarkan:
+
+- Current state.
+- Current task.
+- Local policy.
+- Retrieved knowledge.
+- Group state.
+- Safety constraints.
+
+Agent dapat meminta bantuan ketika tidak mampu melanjutkan tugas.
+
+Agent dapat melakukan handoff ketika tanggung jawab harus dipindahkan.
+
+---
+
+7. AGENT DECISION LOOP
+
+Decision loop merupakan siklus utama agent.
+
+Observe
+  ↓
+Update Local State
+  ↓
+Check Emergency / Reflex
+  ↓
+Read Current Task
+  ↓
+Retrieve Relevant Knowledge
+  ↓
+Generate Candidate Actions
+  ↓
+Evaluate Actions
+  ↓
+Safety Gate
+  ↓
+Execute Action
+  ↓
+Observe Outcome
+  ↓
+Record Experience
+
+7.1 Observe
+
+Agent menerima informasi dari Minecraft Client Layer.
+
+7.2 Update Local State
+
+Agent memperbarui state berdasarkan observation terbaru.
+
+7.3 Emergency / Reflex Check
+
+Sistem memeriksa kondisi darurat seperti:
+
+- Health kritis.
+- Risiko jatuh.
+- Ancaman langsung.
+- Hunger kritis.
+- Action yang tidak valid.
+- Navigation failure.
+
+Reflex system dapat mengambil alih decision loop ketika diperlukan.
+
+7.4 Read Current Task
+
+Agent memeriksa:
+
+- Objective.
+- Task status.
+- Task constraints.
+- Required capabilities.
+- Task ownership.
+- Group dependencies.
+
+7.5 Retrieve Knowledge
+
+Agent mencari knowledge yang relevan dari:
+
+- Local cache.
+- Group Memory.
+- Global Hive Memory.
+
+Knowledge harus diperiksa berdasarkan context dan preconditions.
+
+7.6 Generate Candidate Actions
+
+Decision system menghasilkan beberapa tindakan yang mungkin dilakukan.
+
+Contoh:
+
+- Continue task.
+- Move to location.
+- Gather resource.
+- Request assistance.
+- Retreat.
+- Offer handoff.
+- Wait for group coordination.
+
+7.7 Evaluate Actions
+
+Tindakan dievaluasi berdasarkan:
+
+- Utility.
+- Resource cost.
+- Risk.
+- Task priority.
+- Expected outcome.
+- Group impact.
+
+7.8 Safety Gate
+
+Action yang dipilih harus melewati safety validation.
+
+7.9 Execute Action
+
+Action Executor menjalankan tindakan melalui Minecraft Client Layer.
+
+7.10 Observe Outcome
+
+Agent mengamati apakah tindakan berhasil, gagal, atau menghasilkan kondisi baru.
+
+7.11 Record Experience
+
+Outcome dicatat untuk evaluasi dan learning.
+
+---
+
+8. PERCEPTION AND LOCAL WORLD STATE
+
+Perception mengubah informasi Minecraft menjadi representasi state yang dapat digunakan decision system.
+
+8.1 Perception Data
+
+Agent dapat memantau:
+
+- Position.
+- Rotation.
+- Health.
+- Hunger.
+- Inventory.
+- Equipment.
+- Nearby blocks.
+- Nearby entities.
+- Nearby players.
+- Navigation state.
+- Threat level.
+- Current task.
+- Relevant environmental changes.
+
+8.2 Local State
+
+Local State merupakan informasi yang diketahui agent saat ini.
+
+Local State dapat mencakup:
+
+AgentState
+├── Identity
+├── Position
+├── Health
+├── Hunger
+├── Inventory
+├── Equipment
+├── NearbyEntities
+├── NearbyBlocks
+├── NavigationState
+├── CurrentTask
+└── ThreatAssessment
+
+8.3 State Freshness
+
+Setiap observation harus memiliki timestamp atau sequence information.
+
+Agent tidak boleh menganggap observation lama sebagai kondisi dunia yang masih berlaku.
+
+Contoh:
+
+Bot melihat iron ore beberapa detik lalu, tetapi area tersebut mungkin sudah berubah.
+
+Knowledge tentang lokasi dapat menjadi referensi, tetapi keputusan mining harus memeriksa kondisi aktual jika memungkinkan.
+
+8.4 State Separation
+
+Sena membedakan:
+
+- Local State: state individual agent.
+- Group State: state yang relevan untuk koordinasi kelompok.
+- Hive State: informasi global untuk koordinasi dan knowledge.
+
+Ketiga state tersebut tidak boleh disatukan menjadi satu global mutable state yang dapat diubah sembarang agent.
+
+---
+
+9. ACTION EXECUTOR
+
+Action Executor menjalankan tindakan yang telah disetujui oleh decision system dan Safety Gate.
+
+9.1 Action Categories
+
+- Movement.
+- Block interaction.
+- Mining.
+- Gathering.
+- Crafting.
+- Inventory management.
+- Combat.
+- Survival.
+- Communication.
+- Task coordination.
+
+9.2 Action Contract
+
+Setiap action harus memiliki:
+
+- Action ID.
+- Agent ID.
+- Task ID.
+- Action type.
+- Target.
+- Preconditions.
+- Timeout.
+- Expected outcome.
+- Result status.
+
+9.3 Action Results
+
+Action dapat menghasilkan:
+
+- Success.
+- PartialSuccess.
+- Failed.
+- TimedOut.
+- Cancelled.
+- RejectedByPolicy.
+
+Action Executor harus melaporkan hasil secara eksplisit.
+
+Decision system tidak boleh menganggap action berhasil hanya karena command telah dikirim.
+
+---
+
+10. MINECRAFT CLIENT LAYER
+
+Minecraft Client Layer menjadi adapter antara Sena Core dan Minecraft server.
+
+Azalea digunakan sebagai kandidat framework client Rust.
+
+10.1 Responsibilities
+
+- Connect to server.
+- Manage session.
+- Receive world updates.
+- Expose entity observations.
+- Expose inventory state.
+- Execute approved actions.
+- Report action results.
+- Handle disconnect and reconnect.
+
+10.2 Client Abstraction
+
+Core Sena sebaiknya menggunakan interface client yang stabil.
+
+Contoh konseptual:
+
+MinecraftClientAdapter
+├── connect()
+├── disconnect()
+├── observe()
+├── move()
+├── interact()
+├── mine()
+├── attack()
+└── report_result()
+
+Interface tersebut bukan API Azalea final, melainkan batas abstraksi Sena.
+
+10.3 Framework Independence
+
+Sena Core tidak boleh bergantung langsung pada internal implementation Azalea.
+
+Jika framework berubah atau diganti, perubahan utama seharusnya terbatas pada client adapter dan integration layer.
+
+10.4 Compatibility Verification
+
+Sebelum implementasi final, kemampuan Azalea harus diverifikasi melalui dokumentasi dan testing:
+
+- Minecraft version compatibility.
+- Connection behavior.
+- Multiple bot support.
+- Entity and world observation.
+- Movement and interaction.
+- Async runtime compatibility.
+- Stability under reconnect.
+- Resource usage.
+
+---
+
+11. PART 1 COMPLETION CRITERIA
+
+Part 1 dianggap selesai ketika desain berikut telah disepakati:
+
+- Sena merupakan clean-slate project.
+- Rust menjadi bahasa utama core system.
+- High-level architecture telah ditentukan.
+- Workspace responsibilities telah didefinisikan.
+- Agent Runtime telah memiliki component boundaries.
+- Decision loop telah ditentukan.
+- Local State dan World State telah dipisahkan.
+- Action Executor memiliki contract.
+- Minecraft Client Layer memiliki abstraction boundary.
+- Safety Gate menjadi bagian wajib runtime.
+
+Part berikutnya akan membahas Swarm Architecture, Group Intelligence, Group Formation, Group Task Board, Help & Assistance, Handoff System, Group Communication, dan Resource Coordination.

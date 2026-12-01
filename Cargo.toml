@@ -1,0 +1,101 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sena-core",
+    "crates/sena-protocol",
+    "crates/sena-config",
+    "crates/sena-observability",
+    "crates/sena-agent",
+    "crates/sena-client",
+    "crates/sena-perception",
+    "crates/sena-navigation",
+    "crates/sena-actions",
+    "crates/sena-policy",
+    "crates/sena-safety",
+    "crates/sena-decision",
+    "crates/sena-intelligence",
+    "crates/sena-fsm",
+    "crates/sena-behavior",
+    "crates/sena-utility",
+    "crates/sena-llm",
+    "crates/sena-vlm",
+    "crates/sena-ai-provider",
+    "crates/sena-ai-orchestrator",
+    "crates/sena-threat",
+    "crates/sena-risk",
+    "crates/sena-action-planner",
+    "crates/sena-swarm",
+    "crates/sena-group",
+    "crates/sena-group-task",
+    "crates/sena-assistance",
+    "crates/sena-handoff",
+    "crates/sena-group-communication",
+    "crates/sena-resource",
+    "crates/sena-group-memory",
+    "crates/sena-group-evaluator",
+    "crates/sena-memory",
+    "crates/sena-experience",
+    "crates/sena-knowledge",
+    "crates/sena-retrieval",
+    "crates/sena-learning",
+    "crates/sena-strategy",
+    "crates/sena-storage",
+]
+
+[workspace.dependencies]
+# Core
+tokio = { version = "1.40", features = ["full"] }
+async-trait = "0.1.83"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1.41"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+uuid = { version = "1.8", features = ["serde", "v4", "v7"] }
+chrono = { version = "0.4", features = ["serde"] }
+parking_lot = "0.12"
+dashmap = "6.1"
+crossbeam = "0.8"
+futures = "0.3"
+smallvec = "1.13"
+bitflags = "2.6"
+
+# Config
+config = { version = "0.14", features = ["toml", "env"] }
+figment = { version = "0.11", features = ["toml", "env", "serde"] }
+
+# Storage
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "chrono", "uuid", "migrate"] }
+redb = "1.0"
+
+# Math/Geometry
+nalgebra = "0.33"
+glam = "0.28"
+
+# AI/ML
+candle-core = "0.8"
+tokenizers = "0.20"
+
+# Networking
+reqwest = { version = "0.12", features = ["json", "rustls-tls", "stream"] }
+tokio-tungstenite = { version = "0.22", features = ["rustls-tls"] }
+
+# Testing
+proptest = "1.6"
+mockall = "0.13"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.80"
+
+[profile.dev]
+opt-level = 1
+debug = true
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -1,0 +1,1195 @@
+SENA — ARSITEKTUR SISTEM LENGKAP
+
+PART 3 — HIVE MEMORY, KNOWLEDGE ENGINE & EXPERIENCE SYSTEM
+
+Status: Architecture Specification
+Project: SENA
+Language: Rust
+Part: 3
+Depends on:
+
+- Part 1 — Project Foundation & Core Architecture
+- Part 2 — Swarm Architecture & Group Intelligence
+
+---
+
+1. OVERVIEW
+
+Sena membutuhkan sistem memori yang mampu menyimpan pengalaman, memahami kejadian, mengambil pelajaran, dan menggunakan pengetahuan tersebut untuk mengambil keputusan di masa depan.
+
+Sistem ini disebut Hive Memory & Knowledge Engine.
+
+Tujuannya bukan hanya menyimpan log aktivitas, tetapi membangun pengetahuan yang dapat digunakan oleh seluruh agent.
+
+Contoh:
+
+Agent A sedang menjelajahi sebuah cave dan menemukan bahwa area tertentu memiliki banyak lava.
+
+Agent A mencatat:
+
+- Lokasi kejadian.
+- Kondisi lingkungan.
+- Jumlah lava yang ditemukan.
+- Peralatan yang digunakan.
+- Tindakan yang dilakukan.
+- Hasil dari tindakan tersebut.
+
+Kemudian sistem mengevaluasi pengalaman itu.
+
+Jika informasi cukup kuat, pengalaman tersebut dapat menjadi pengetahuan bersama.
+
+Agent B yang menjelajahi area serupa dapat mengambil pengetahuan tersebut sebelum memutuskan tindakan.
+
+Dengan demikian, Agent B tidak harus mengalami seluruh kejadian yang sama untuk mendapatkan manfaat dari pengalaman Agent A.
+
+1.1 Core Objectives
+
+Hive Memory harus mampu:
+
+1. Menyimpan pengalaman setiap agent.
+2. Mengingat kejadian unik.
+3. Menyimpan pengalaman kelompok.
+4. Mengevaluasi keberhasilan dan kegagalan.
+5. Mengidentifikasi pola.
+6. Menghasilkan kandidat strategi.
+7. Memvalidasi pengetahuan.
+8. Membagikan pengetahuan antar-agent.
+9. Menyimpan riwayat perubahan pengetahuan.
+10. Mencegah informasi berbahaya merusak perilaku Hive.
+11. Mendukung pencarian berdasarkan konteks.
+12. Mempertahankan pengetahuan ketika agent offline atau restart.
+
+---
+
+2. MEMORY HIERARCHY
+
+Sena menggunakan beberapa tingkat memori dengan tanggung jawab berbeda.
+
+SENA HIVE MEMORY
+│
+├── Global Memory
+│   ├── Global Knowledge
+│   ├── Shared Experiences
+│   ├── Validated Strategies
+│   └── World Knowledge
+│
+├── Swarm Memory
+│   ├── Group Experiences
+│   ├── Group Strategies
+│   ├── Group Discoveries
+│   └── Coordination History
+│
+└── Agent Memory
+    ├── Episodic Memory
+    ├── Semantic Memory
+    ├── Procedural Memory
+    ├── Social Memory
+    └── Personal Strategy Memory
+
+Ketiga tingkat memori tersebut tidak boleh dicampur menjadi satu penyimpanan tanpa pemisahan kepemilikan dan akses.
+
+2.1 Agent Memory
+
+Agent Memory menyimpan pengalaman individual.
+
+Contoh:
+
+- Pernah mati karena jatuh.
+- Pernah menemukan diamond pada lokasi tertentu.
+- Pernah gagal melawan mob tertentu.
+- Pernah berhasil melarikan diri dari situasi berbahaya.
+- Pernah menggunakan strategi tertentu.
+
+Agent dapat mengambil pengalaman pribadinya untuk membantu pengambilan keputusan.
+
+2.2 Swarm Memory
+
+Swarm Memory menyimpan pengalaman kelompok.
+
+Contoh:
+
+- Strategi mining yang berhasil.
+- Pembagian tugas yang efektif.
+- Lokasi markas.
+- Jalur transportasi.
+- Riwayat bantuan.
+- Handoff yang berhasil atau gagal.
+
+Pengetahuan kelompok dapat digunakan oleh anggota kelompok yang berbeda.
+
+2.3 Global Hive Memory
+
+Global Memory merupakan sumber pengetahuan bersama seluruh Sena.
+
+Contoh:
+
+- Karakteristik mob.
+- Informasi crafting.
+- Strategi survival yang telah divalidasi.
+- Bahaya lingkungan.
+- Informasi biome.
+- Pengetahuan eksplorasi.
+- Strategi kelompok yang terbukti efektif.
+
+Tidak semua pengalaman agent otomatis masuk ke Global Memory.
+
+Informasi harus melalui proses validasi.
+
+---
+
+3. MEMORY TYPES
+
+Sena menggunakan beberapa tipe memori yang memiliki fungsi berbeda.
+
+3.1 Episodic Memory
+
+Episodic Memory menyimpan kejadian yang benar-benar dialami agent.
+
+Setiap kejadian harus memiliki konteks.
+
+Contoh:
+
+Event:
+Agent encountered a zombie.
+
+Location:
+Underground cave.
+
+Health:
+8 HP.
+
+Equipment:
+Stone sword, leather armor.
+
+Action:
+Attempted direct combat.
+
+Outcome:
+Agent survived with low health.
+
+Lesson Candidate:
+Direct combat may be risky with insufficient equipment.
+
+Episodic Memory harus mempertahankan urutan kejadian.
+
+Tujuannya adalah agar sistem dapat merekonstruksi apa yang terjadi, bukan hanya menyimpan kesimpulan.
+
+3.2 Semantic Memory
+
+Semantic Memory menyimpan pengetahuan umum.
+
+Contoh:
+
+- Zombie adalah hostile mob.
+- Iron ore dapat diproses menjadi iron ingot.
+- Water dapat digunakan untuk mengurangi damage akibat jatuh dalam kondisi tertentu.
+- Diamond ore membutuhkan pickaxe dengan tingkat material yang sesuai.
+
+Pengetahuan ini tidak selalu terikat pada satu pengalaman tertentu.
+
+3.3 Procedural Memory
+
+Procedural Memory menyimpan cara melakukan sesuatu.
+
+Contoh:
+
+- Cara membuat crafting table.
+- Cara membuat furnace.
+- Cara membuat iron pickaxe.
+- Cara membangun shelter sederhana.
+- Cara melakukan retreat ketika dikepung mob.
+
+Procedural Memory harus menyimpan prasyarat dan batasan.
+
+Contoh:
+
+Sebuah strategi mining tidak boleh dianggap valid jika membutuhkan perlengkapan yang belum dimiliki agent.
+
+3.4 Social Memory
+
+Social Memory menyimpan riwayat interaksi dengan pemain dan agent lain.
+
+Contoh:
+
+- Riwayat perdagangan.
+- Riwayat kerja sama.
+- Riwayat bantuan.
+- Riwayat pengkhianatan yang teramati.
+- Riwayat komunikasi.
+- Riwayat interaksi kelompok.
+
+Social Memory harus memisahkan observasi dari interpretasi.
+
+Contoh:
+
+Observasi:
+Pemain mengambil item dari chest kelompok tanpa izin.
+
+Interpretasi:
+Pemain mungkin tidak dapat dipercaya untuk akses chest tersebut.
+
+Kesimpulan tidak boleh langsung berubah menjadi fakta permanen tanpa bukti yang cukup.
+
+3.5 Strategy Memory
+
+Strategy Memory menyimpan strategi yang pernah digunakan.
+
+Informasi yang dicatat:
+
+- Strategy ID.
+- Strategy Version.
+- Conditions.
+- Required Capabilities.
+- Required Resources.
+- Expected Outcome.
+- Actual Outcome.
+- Failure Conditions.
+- Risk Level.
+- Confidence.
+- Validation Status.
+
+Strategi harus dapat dibandingkan berdasarkan hasil penggunaannya.
+
+---
+
+4. EXPERIENCE CAPTURE SYSTEM
+
+Experience Capture bertanggung jawab mengumpulkan informasi dari aktivitas agent.
+
+Sistem ini harus bekerja bersama Agent Runtime.
+
+Setiap tindakan penting dan hasilnya dapat menghasilkan Experience Record.
+
+4.1 Experience Sources
+
+Sumber pengalaman:
+
+Perception Events
+Action Execution
+Combat Events
+Navigation Events
+Inventory Changes
+Player Interactions
+Group Events
+Task Results
+Death Events
+World Discoveries
+
+4.2 Experience Pipeline
+
+Agent Observation
+       |
+       v
+Event Detection
+       |
+       v
+Experience Capture
+       |
+       v
+Context Reconstruction
+       |
+       v
+Outcome Evaluation
+       |
+       v
+Knowledge Extraction
+       |
+       v
+Validation
+       |
+       v
+Memory Storage
+
+4.3 Experience Record
+
+Contoh struktur:
+
+struct ExperienceRecord {
+    experience_id: ExperienceId,
+    agent_id: AgentId,
+    group_id: Option<GroupId>,
+    event_type: ExperienceType,
+    context: ExperienceContext,
+    actions: Vec<ActionRecord>,
+    outcome: ExperienceOutcome,
+    timestamp: Timestamp,
+    provenance: ExperienceProvenance,
+}
+
+4.4 Context Reconstruction
+
+Sebuah kejadian tidak boleh dievaluasi hanya berdasarkan hasil akhirnya.
+
+Sistem harus mencoba merekonstruksi:
+
+- Apa yang terjadi sebelum kejadian.
+- Kondisi agent.
+- Kondisi lingkungan.
+- Peralatan.
+- Inventory.
+- Tujuan saat itu.
+- Tindakan yang dilakukan.
+- Hasil tindakan.
+- Faktor eksternal.
+
+Contoh:
+
+Agent mati ketika melawan skeleton.
+
+Kesimpulan yang buruk:
+"Skeleton selalu terlalu berbahaya."
+
+Kesimpulan yang lebih baik:
+"Agent dengan armor rendah dan health kritis memiliki risiko tinggi ketika menghadapi skeleton di area terbuka tanpa perlindungan."
+
+Konteks menentukan kualitas pembelajaran.
+
+---
+
+5. KNOWLEDGE EXTRACTION
+
+Knowledge Extraction mengubah pengalaman menjadi kandidat pengetahuan.
+
+Pengalaman mentah tidak sama dengan pengetahuan.
+
+Contoh:
+
+Experience:
+Agent A mencoba menggunakan strategi tertentu dan berhasil.
+
+Knowledge Candidate:
+Strategi tersebut mungkin efektif dalam kondisi yang sama.
+
+Sistem harus menghindari kesimpulan yang terlalu luas dari satu kejadian.
+
+5.1 Extraction Process
+
+Raw Experience
+      |
+      v
+Identify Important Events
+      |
+      v
+Extract Conditions
+      |
+      v
+Identify Actions
+      |
+      v
+Evaluate Outcomes
+      |
+      v
+Find Repeated Patterns
+      |
+      v
+Create Knowledge Candidate
+
+5.2 Candidate Knowledge
+
+Kandidat pengetahuan memiliki:
+
+- Candidate ID.
+- Source Experiences.
+- Description.
+- Applicable Conditions.
+- Expected Outcome.
+- Known Limitations.
+- Confidence Estimate.
+- Validation Requirements.
+
+5.3 Repeated Experiences
+
+Jika banyak agent mengalami kejadian serupa, sistem dapat mengidentifikasi pola.
+
+Namun, jumlah pengalaman bukan satu-satunya ukuran kebenaran.
+
+Pengalaman yang berasal dari kejadian yang sama atau saling menyalin tidak boleh dihitung sebagai bukti independen.
+
+Sistem harus mempertimbangkan:
+
+- Independensi sumber.
+- Kesamaan kondisi.
+- Konsistensi hasil.
+- Kualitas observasi.
+- Kemungkinan adanya faktor lain.
+
+---
+
+6. KNOWLEDGE VALIDATION
+
+Knowledge Validation merupakan salah satu sistem terpenting dalam Sena.
+
+Tujuannya adalah memastikan pengetahuan yang dibagikan memiliki dasar yang cukup.
+
+6.1 Knowledge Lifecycle
+
+Unverified
+    |
+    v
+Observed
+    |
+    v
+Validated
+    |
+    v
+Trusted
+
+Status tambahan:
+
+Deprecated
+Revoked
+Quarantined
+
+6.2 Status Definitions
+
+Unverified
+
+Informasi baru diterima tetapi belum diperiksa.
+
+Observed
+
+Informasi telah diamati oleh agent, tetapi belum memiliki validasi yang cukup.
+
+Validated
+
+Informasi telah diuji atau didukung bukti yang memadai.
+
+Trusted
+
+Informasi memiliki rekam jejak validasi yang kuat dalam konteks yang sesuai.
+
+Deprecated
+
+Informasi sudah tidak direkomendasikan karena perubahan versi game atau kondisi.
+
+Revoked
+
+Informasi terbukti salah atau tidak aman untuk digunakan.
+
+Quarantined
+
+Informasi sedang diperiksa karena terdapat indikasi manipulasi atau konflik.
+
+6.3 Validation Factors
+
+Sistem mempertimbangkan:
+
+- Evidence Quality.
+- Source Reliability.
+- Context Compatibility.
+- Repeated Observations.
+- Independent Confirmation.
+- Outcome Consistency.
+- Version Compatibility.
+- Safety Implications.
+
+6.4 Confidence vs Trust
+
+Confidence dan Trust tidak boleh dianggap sebagai hal yang sama.
+
+Confidence menjelaskan tingkat keyakinan bahwa suatu informasi benar.
+
+Trust menjelaskan tingkat kepercayaan terhadap sumber atau asal informasi.
+
+Contoh:
+
+Pemain baru memberikan informasi tentang lokasi diamond.
+
+Informasi tersebut kemudian diverifikasi dan terbukti benar.
+
+Hasilnya:
+
+- Source Trust: masih rendah.
+- Knowledge Confidence: tinggi setelah verifikasi.
+
+Sena harus dapat menerima informasi yang benar tanpa memberikan otoritas berlebihan kepada sumbernya.
+
+---
+
+7. MEMORY POISONING PROTECTION
+
+Sena harus dirancang untuk menghadapi manipulasi informasi.
+
+Ancaman dapat berasal dari:
+
+- Toxic Players.
+- Malicious Instructions.
+- False Discoveries.
+- Fake Strategies.
+- Manipulated Coordinates.
+- Repeated False Reports.
+- Malicious Group Interactions.
+- Compromised Agents.
+
+7.1 Untrusted Input Isolation
+
+Informasi dari pemain eksternal harus masuk melalui External Input Boundary.
+
+External Player
+      |
+      v
+Input Sanitization
+      |
+      v
+Source Attribution
+      |
+      v
+Untrusted Information Store
+      |
+      v
+Validation
+      |
+      +---- Rejected
+      |
+      v
+Knowledge Candidate
+
+Pesan eksternal tidak boleh langsung menjadi:
+
+- System Policy.
+- Agent Behavior Rule.
+- Global Strategy.
+- Privileged Command.
+- Trusted Knowledge.
+
+7.2 Behavioral Poisoning Prevention
+
+Pengalaman buruk tidak boleh otomatis menjadi perilaku agresif.
+
+Contoh:
+
+Agent diserang oleh pemain.
+
+Respons yang tidak diinginkan:
+Agent mulai menyerang seluruh pemain yang ditemuinya.
+
+Respons yang benar:
+Agent mencatat kejadian tersebut, mengevaluasi ancaman berdasarkan bukti dan konteks, lalu menerapkan respons defensif yang sesuai dengan kebijakan.
+
+Social Memory tidak memiliki kewenangan untuk mengubah Combat Policy.
+
+7.3 Quarantine System
+
+Informasi mencurigakan harus dapat dikarantina.
+
+Ketika informasi dikarantina:
+
+- Tidak boleh digunakan sebagai strategi terpercaya.
+- Tidak boleh disebarkan sebagai fakta global.
+- Tetap disimpan untuk investigasi.
+- Dapat diperiksa oleh validator.
+- Dapat dipulihkan jika terbukti benar.
+
+7.4 Knowledge Revocation
+
+Jika pengetahuan yang sebelumnya dipercaya terbukti salah, sistem harus dapat mencabutnya.
+
+Proses:
+
+1. Identifikasi Knowledge ID.
+2. Temukan seluruh strategi yang bergantung padanya.
+3. Tandai pengetahuan sebagai Revoked.
+4. Hentikan penggunaan pengetahuan tersebut.
+5. Evaluasi strategi terkait.
+6. Berikan pembaruan kepada agent yang menyimpan salinan lokal.
+7. Simpan riwayat pencabutan.
+
+---
+
+8. EXPERIENCE SHARING
+
+Experience Sharing memungkinkan agent membagikan pengalaman kepada agent lain.
+
+Tidak semua pengalaman harus disebarkan ke seluruh Hive.
+
+Sistem dapat menentukan penerima berdasarkan relevansi.
+
+Contoh:
+
+Agent mining menemukan metode efektif untuk menggali area tertentu.
+
+Informasi tersebut dapat dibagikan kepada Mining Swarm terlebih dahulu.
+
+Jika validasi cukup kuat dan pengetahuan berlaku secara umum, informasi dapat dipromosikan ke Global Memory.
+
+8.1 Sharing Levels
+
+Private Agent Memory
+        |
+        v
+Group Memory
+        |
+        v
+Swarm Knowledge
+        |
+        v
+Global Hive Memory
+
+8.2 Sharing Rules
+
+- Pengalaman pribadi tetap menjadi milik agent sampai dibagikan.
+- Group Memory hanya dapat diakses sesuai aturan kelompok.
+- Pengetahuan global harus melewati validasi.
+- Informasi sensitif tidak boleh dibagikan tanpa izin.
+- Pengetahuan yang dicabut harus disinkronkan ke seluruh penerima.
+- Agent offline harus menerima pembaruan ketika kembali terhubung.
+
+8.3 Compatibility Checking
+
+Pengetahuan yang valid belum tentu cocok untuk semua situasi.
+
+Contoh:
+
+Strategi combat yang efektif dengan diamond armor mungkin tidak cocok untuk agent yang hanya memiliki leather armor.
+
+Sebelum menggunakan pengetahuan, sistem harus memeriksa:
+
+- Game Version.
+- Server Environment.
+- Agent Capabilities.
+- Equipment.
+- Inventory.
+- World Conditions.
+- Strategy Requirements.
+
+---
+
+9. MEMORY RETRIEVAL
+
+Memory Retrieval mencari informasi yang relevan terhadap kondisi agent saat ini.
+
+Sistem tidak boleh mengambil semua memori setiap kali agent membuat keputusan.
+
+Hal tersebut tidak efisien dan dapat membingungkan pengambilan keputusan.
+
+9.1 Retrieval Inputs
+
+- Current Objective.
+- Current Location.
+- Current Environment.
+- Nearby Entities.
+- Agent Equipment.
+- Agent Health.
+- Current Task.
+- Current Threats.
+
+9.2 Retrieval Process
+
+Current Situation
+       |
+       v
+Build Context Query
+       |
+       v
+Search Relevant Memory
+       |
+       v
+Filter by Compatibility
+       |
+       v
+Check Validation Status
+       |
+       v
+Rank Results
+       |
+       v
+Return Relevant Knowledge
+
+9.3 Retrieval Ranking
+
+Contoh faktor ranking:
+
+Relevance
++ Context Compatibility
++ Evidence Quality
++ Recency
++ Confidence
+- Risk
+- Contradiction Penalty
+
+Pengetahuan yang relevan tetapi tidak kompatibel tidak boleh dipaksakan untuk digunakan.
+
+9.4 Retrieval Modes
+
+Exact Retrieval
+Contextual Retrieval
+Episodic Retrieval
+Semantic Retrieval
+Procedural Retrieval
+Strategy Retrieval
+
+Vector search dapat digunakan sebagai tambahan, tetapi bukan satu-satunya mekanisme pencarian.
+
+Structured metadata dan exact lookup tetap diperlukan.
+
+---
+
+10. STRATEGY LEARNING SYSTEM
+
+Strategy Learning merupakan sistem yang mengevaluasi dan memperbaiki strategi berdasarkan pengalaman.
+
+Sistem ini tidak berarti agent bebas mengubah seluruh perilakunya secara otomatis.
+
+Pembelajaran harus memiliki batas dan proses evaluasi.
+
+10.1 Learning Cycle
+
+Observe
+   |
+   v
+Record Experience
+   |
+   v
+Evaluate Outcome
+   |
+   v
+Extract Strategy Candidate
+   |
+   v
+Offline Testing
+   |
+   v
+Controlled Rollout
+   |
+   v
+Monitor Performance
+   |
+   +---- Regression
+   |       |
+   |       v
+   |     Rollback
+   |
+   v
+Promote Strategy
+
+10.2 Strategy Versioning
+
+Setiap strategi memiliki versi.
+
+Contoh:
+
+mining.strategy
+├── v1
+├── v2
+└── v3
+
+Versi lama tidak boleh langsung dihapus.
+
+Riwayat versi diperlukan untuk:
+
+- Membandingkan performa.
+- Melacak perubahan.
+- Mengidentifikasi regresi.
+- Melakukan rollback.
+- Memahami alasan perubahan.
+
+10.3 Strategy Evaluation
+
+Sistem membandingkan:
+
+- Success Rate.
+- Failure Rate.
+- Resource Consumption.
+- Execution Time.
+- Survival Rate.
+- Context Compatibility.
+- Safety Violations.
+
+Strategi baru tidak otomatis lebih baik hanya karena berhasil pada satu kejadian.
+
+10.4 Learning Boundaries
+
+Learning System tidak boleh secara langsung:
+
+- Mengubah Safety Policy.
+- Mengubah otoritas Hive.
+- Mengaktifkan perilaku menyerang tanpa izin kebijakan.
+- Menghapus aturan perlindungan.
+- Mempercayai pesan eksternal sebagai instruksi sistem.
+
+Strategi yang dihasilkan hanya dapat digunakan jika lolos validasi dan Safety Gate.
+
+---
+
+11. MEMORY STORAGE ARCHITECTURE
+
+Sena membutuhkan penyimpanan yang dapat bertahan ketika proses bot berhenti.
+
+Penyimpanan awal direkomendasikan menggunakan SQLite.
+
+Untuk sistem yang membutuhkan banyak agent dan proses bersamaan, PostgreSQL dapat digunakan pada tahap selanjutnya.
+
+11.1 Storage Components
+
+SENA STORAGE
+│
+├── Agent Memory Database
+│
+├── Group Memory Database
+│
+├── Hive Knowledge Database
+│
+├── Experience Archive
+│
+├── Strategy Version Store
+│
+└── Model & Artifact Storage
+
+Pemisahan tersebut merupakan pemisahan tanggung jawab logis. Implementasi awal dapat menggunakan satu database dengan tabel dan namespace yang terpisah.
+
+11.2 Storage Requirements
+
+- Persistent Storage.
+- Transaction Support.
+- Schema Versioning.
+- Backup and Recovery.
+- Data Integrity.
+- Knowledge Provenance.
+- Access Control.
+- Retention Policy.
+- Migration Support.
+
+11.3 Memory Lifecycle Management
+
+Memori dapat memiliki masa penyimpanan berbeda.
+
+Contoh:
+
+- Raw Event: disimpan berdasarkan kebutuhan audit dan kapasitas.
+- Episodic Memory: disimpan selama masih berguna.
+- Validated Knowledge: dipertahankan sampai dicabut atau kedaluwarsa.
+- Strategy History: dipertahankan untuk evaluasi.
+- Temporary Context: dapat dihapus setelah tidak dibutuhkan.
+
+Penghapusan data tidak boleh menyebabkan hilangnya pengetahuan yang masih memiliki dependensi penting tanpa proses migrasi.
+
+---
+
+12. RUST CRATE STRUCTURE
+
+Struktur crate untuk Memory dan Knowledge Engine:
+
+crates/
+│
+├── sena-memory/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── memory.rs
+│   │   ├── hierarchy.rs
+│   │   ├── lifecycle.rs
+│   │   └── access.rs
+│
+├── sena-experience/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── capture.rs
+│   │   ├── record.rs
+│   │   ├── reconstruction.rs
+│   │   └── outcome.rs
+│
+├── sena-knowledge/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── candidate.rs
+│   │   ├── extraction.rs
+│   │   ├── validation.rs
+│   │   ├── provenance.rs
+│   │   └── revocation.rs
+│
+├── sena-retrieval/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── query.rs
+│   │   ├── ranking.rs
+│   │   ├── compatibility.rs
+│   │   └── search.rs
+│
+├── sena-learning/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── evaluator.rs
+│   │   ├── candidate.rs
+│   │   ├── testing.rs
+│   │   ├── rollout.rs
+│   │   └── rollback.rs
+│
+├── sena-strategy/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── strategy.rs
+│   │   ├── version.rs
+│   │   ├── execution.rs
+│   │   └── evaluation.rs
+│
+└── sena-storage/
+    ├── src/
+    │   ├── lib.rs
+    │   ├── database.rs
+    │   ├── migrations.rs
+    │   ├── backup.rs
+    │   └── repository.rs
+
+Crate harus memiliki API yang jelas dan tidak boleh membuat ketergantungan melingkar.
+
+---
+
+13. MEMORY EVENTS
+
+Memory System menggunakan event untuk mencatat perubahan.
+
+Contoh:
+
+ExperienceCaptured
+ExperienceEvaluated
+KnowledgeCandidateCreated
+KnowledgeObserved
+KnowledgeValidated
+KnowledgePromoted
+KnowledgeRejected
+KnowledgeQuarantined
+KnowledgeRevoked
+StrategyCreated
+StrategyUpdated
+StrategyTested
+StrategyPromoted
+StrategyRolledBack
+MemorySynchronized
+
+Setiap event harus memiliki:
+
+- Event ID.
+- Entity ID.
+- Source.
+- Timestamp.
+- Schema Version.
+- Payload.
+- Correlation ID jika berkaitan dengan proses lain.
+
+Event penting harus dapat digunakan untuk merekonstruksi riwayat perubahan.
+
+---
+
+14. MEMORY SYNCHRONIZATION
+
+Agent dapat berjalan pada proses atau mesin yang berbeda.
+
+Karena itu, Memory System harus memiliki mekanisme sinkronisasi.
+
+14.1 Synchronization Model
+
+Tahap awal menggunakan satu penyimpanan otoritatif.
+
+Agent menyimpan cache lokal dan menyinkronkan informasi sesuai kebutuhan.
+
+          SENA HIVE
+              |
+       Global Memory Store
+              |
+       Synchronization
+              |
+      +-------+-------+
+      |       |       |
+   Agent A Agent B Agent C
+      |       |       |
+   Local   Local   Local
+   Cache   Cache   Cache
+
+14.2 Synchronization Rules
+
+- Global Memory memiliki sumber otoritatif.
+- Local Cache bukan sumber kebenaran global.
+- Setiap pengetahuan memiliki versi.
+- Konflik harus diselesaikan berdasarkan aturan yang jelas.
+- Knowledge Revocation harus diprioritaskan.
+- Agent offline harus dapat melakukan sinkronisasi ketika kembali online.
+
+14.3 Offline Operation
+
+Ketika koneksi ke Hive terputus, agent tetap dapat menggunakan pengetahuan lokal yang telah disimpan.
+
+Namun agent harus mengetahui bahwa sebagian informasi mungkin sudah kedaluwarsa.
+
+Informasi yang telah dicabut dan belum tersinkronisasi harus diperlakukan secara konservatif jika agent memiliki alasan untuk mencurigai adanya pembaruan yang tertunda.
+
+---
+
+15. OBSERVABILITY & AUDIT
+
+Memory System harus dapat diperiksa.
+
+Sistem perlu menyediakan informasi:
+
+- Jumlah pengalaman yang disimpan.
+- Jumlah kandidat pengetahuan.
+- Jumlah pengetahuan tervalidasi.
+- Jumlah pengetahuan dikarantina.
+- Jumlah pengetahuan dicabut.
+- Strategy Success Rate.
+- Retrieval Latency.
+- Synchronization Status.
+- Storage Usage.
+- Learning Regression Count.
+
+15.1 Decision Trace
+
+Ketika agent menggunakan suatu pengetahuan, sistem harus dapat menjawab:
+
+1. Pengetahuan apa yang digunakan?
+2. Dari mana pengetahuan berasal?
+3. Versi berapa yang digunakan?
+4. Mengapa pengetahuan dianggap relevan?
+5. Apakah kondisi saat itu cocok?
+6. Strategi apa yang dipilih?
+7. Apa hasil akhirnya?
+
+Decision Trace penting untuk mengetahui alasan di balik perilaku agent.
+
+---
+
+16. FAILURE HANDLING
+
+16.1 Corrupted Memory
+
+Jika data memori rusak:
+
+- Jangan gunakan data yang gagal diverifikasi.
+- Catat error.
+- Pulihkan dari backup jika tersedia.
+- Verifikasi integritas setelah pemulihan.
+
+16.2 Conflicting Knowledge
+
+Jika dua pengetahuan saling bertentangan:
+
+- Pertahankan kedua sumber.
+- Bandingkan konteks.
+- Periksa versi.
+- Evaluasi bukti.
+- Tandai konflik.
+- Hindari memilih salah satu tanpa dasar.
+
+16.3 Invalid Strategy
+
+Jika strategi menyebabkan regresi:
+
+- Hentikan promosi strategi.
+- Tandai versi sebagai gagal.
+- Kembalikan versi sebelumnya jika aman.
+- Simpan hasil evaluasi.
+- Buat kandidat perbaikan.
+
+16.4 Synchronization Failure
+
+Jika sinkronisasi gagal:
+
+- Simpan perubahan lokal.
+- Tandai status sinkronisasi.
+- Hindari menganggap data sudah tersimpan secara global.
+- Lakukan retry dengan mekanisme idempotensi.
+- Tangani konflik versi ketika koneksi pulih.
+
+---
+
+17. IMPLEMENTATION PRIORITY
+
+Phase 1 — Basic Memory
+
+- Memory Types.
+- Agent Memory.
+- Experience Record.
+- Persistent Storage.
+- Basic Retrieval.
+
+Phase 2 — Experience System
+
+- Event Capture.
+- Context Reconstruction.
+- Outcome Evaluation.
+- Experience History.
+
+Phase 3 — Knowledge Engine
+
+- Knowledge Candidates.
+- Provenance.
+- Validation Lifecycle.
+- Confidence Tracking.
+- Knowledge Revocation.
+
+Phase 4 — Memory Sharing
+
+- Group Memory.
+- Swarm Knowledge.
+- Global Memory.
+- Synchronization.
+- Compatibility Checking.
+
+Phase 5 — Strategy Learning
+
+- Strategy Versioning.
+- Evaluation.
+- Offline Testing.
+- Controlled Rollout.
+- Rollback.
+
+Phase 6 — Advanced Retrieval
+
+- Contextual Search.
+- Semantic Retrieval.
+- Optional Vector Search.
+- Retrieval Ranking.
+- Contradiction Detection.
+
+---
+
+18. ACCEPTANCE CRITERIA
+
+Part 3 dianggap selesai secara arsitektural ketika:
+
+- [ ] Agent dapat menyimpan pengalaman.
+- [ ] Pengalaman memiliki konteks dan sumber.
+- [ ] Agent dapat mengakses pengalaman sebelumnya.
+- [ ] Group Memory terpisah dari Agent Memory.
+- [ ] Global Memory memiliki kontrol validasi.
+- [ ] Kandidat pengetahuan dapat dibuat.
+- [ ] Pengetahuan memiliki provenance.
+- [ ] Confidence dan Trust dipisahkan.
+- [ ] Pengetahuan dapat dipromosikan.
+- [ ] Pengetahuan dapat dikarantina.
+- [ ] Pengetahuan dapat dicabut.
+- [ ] Agent dapat berbagi pengalaman.
+- [ ] Retrieval mempertimbangkan kompatibilitas.
+- [ ] Strategi memiliki versioning.
+- [ ] Strategi dapat dievaluasi.
+- [ ] Strategi yang mengalami regresi dapat di-rollback.
+- [ ] Memori tetap tersedia setelah restart.
+- [ ] Sinkronisasi dapat menangani agent offline.
+- [ ] Setiap keputusan penting dapat ditelusuri.
+
+---
+
+19. FINAL ARCHITECTURAL DECISIONS
+
+Keputusan utama untuk Memory dan Knowledge Engine:
+
+1. Experience bukan Knowledge.
+2. Knowledge harus memiliki provenance.
+3. Confidence tidak sama dengan Trust.
+4. Agent Memory, Group Memory, dan Global Memory harus dipisahkan.
+5. Informasi eksternal selalu dianggap untrusted sampai diverifikasi.
+6. Pengetahuan dapat memiliki versi dan status.
+7. Knowledge Revocation harus didukung.
+8. Strategi harus dapat diuji sebelum dipromosikan.
+9. Learning tidak boleh mengubah Safety Policy.
+10. Agent harus dapat bekerja menggunakan memori lokal ketika Hive tidak tersedia.
+11. Seluruh perubahan penting harus dapat diaudit.
+12. Pengalaman buruk tidak boleh otomatis menjadi perilaku permanen.
+
+Prinsip utama:
+
+«Sena should not merely remember what happened. It should understand the context, evaluate the outcome, learn from verified evidence, and preserve the ability to correct its own knowledge.»
+
+---
+
+END OF PART 3
+
+NEXT: PART 4 — INTELLIGENCE, DECISION ENGINE, AI INTEGRATION & AUTONOMOUS BEHAVIOR

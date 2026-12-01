@@ -1,0 +1,1238 @@
+SENA — ARSITEKTUR SISTEM LENGKAP
+
+PART 2 — SWARM ARCHITECTURE & GROUP INTELLIGENCE
+
+Status: Architecture Specification
+Project: SENA
+Language: Rust
+Part: 2
+Depends on: Part 1 — Project Foundation & Core Architecture
+
+---
+
+1. OVERVIEW
+
+Sena bukan sekadar kumpulan bot Minecraft yang berjalan secara bersamaan.
+
+Sena dirancang sebagai sistem multi-agent yang memungkinkan beberapa agent bekerja sebagai satu kesatuan, tanpa menghilangkan kemampuan mereka untuk mengambil keputusan secara mandiri.
+
+Setiap agent memiliki:
+
+- Identitas sendiri.
+- Kemampuan dan spesialisasi.
+- Local Memory.
+- Pengalaman pribadi.
+- Status dan kondisi.
+- Tanggung jawab terhadap tugas.
+- Kemampuan berkomunikasi dengan agent lain.
+
+Beberapa agent dapat membentuk sebuah kelompok atau Swarm untuk menyelesaikan pekerjaan yang membutuhkan koordinasi.
+
+Contoh:
+
+Sebuah kelompok mining terdiri dari:
+
+- Agent A: mencari lokasi tambang.
+- Agent B: menggali dan mengumpulkan ore.
+- Agent C: membawa perlengkapan.
+- Agent D: menjaga area.
+- Agent E: mengangkut hasil tambang ke penyimpanan.
+
+Masing-masing agent dapat bekerja sendiri, tetapi mereka juga dapat meminta bantuan, bertukar tugas, dan menyesuaikan strategi berdasarkan kondisi kelompok.
+
+1.1 Architectural Goal
+
+Group Intelligence harus mampu:
+
+1. Membentuk kelompok secara dinamis.
+2. Membagikan pekerjaan berdasarkan kemampuan.
+3. Mengatur kepemilikan tugas.
+4. Meminta dan memberikan bantuan.
+5. Memindahkan tanggung jawab tugas melalui Handoff.
+6. Mengelola komunikasi kelompok.
+7. Mengatur pembagian sumber daya.
+8. Menyimpan pengalaman kelompok.
+9. Mengevaluasi performa kelompok.
+10. Mengubah komposisi kelompok ketika diperlukan.
+
+---
+
+2. SWARM ARCHITECTURE
+
+Swarm merupakan sekumpulan agent yang bekerja berdasarkan tujuan bersama.
+
+Swarm bukan sebuah agent besar yang mengendalikan semua bot secara langsung.
+
+Setiap agent tetap memiliki runtime dan sistem pengambilan keputusan sendiri.
+
+Swarm menyediakan koordinasi, pembagian tugas, dan komunikasi.
+
+2.1 Swarm Hierarchy
+
+Struktur hierarki:
+
+SENA HIVE
+│
+├── Global Task Network
+│
+├── Global Knowledge System
+│
+├── Swarm Registry
+│   │
+│   ├── Mining Swarm
+│   │   ├── Agent A
+│   │   ├── Agent B
+│   │   └── Agent C
+│   │
+│   ├── Combat Swarm
+│   │   ├── Agent D
+│   │   ├── Agent E
+│   │   └── Agent F
+│   │
+│   └── Exploration Swarm
+│       ├── Agent G
+│       └── Agent H
+│
+└── Individual Agent Runtime
+
+Hubungan tersebut bersifat logis, bukan hierarki komando mutlak.
+
+Hive mengelola tujuan global dan koordinasi tingkat tinggi.
+
+Swarm mengelola tujuan kelompok.
+
+Agent bertanggung jawab terhadap eksekusi tugas individual.
+
+2.2 Swarm Responsibilities
+
+Setiap Swarm bertanggung jawab terhadap:
+
+- Group Task Management.
+- Agent Coordination.
+- Task Assignment.
+- Help Requests.
+- Handoff Requests.
+- Resource Coordination.
+- Group Communication.
+- Group Memory.
+- Performance Evaluation.
+
+Swarm tidak boleh mengambil alih seluruh keputusan lokal agent.
+
+Contohnya, jika agent menemukan lava ketika sedang mining, agent dapat menghentikan tindakannya melalui Safety System tanpa harus menunggu persetujuan Swarm.
+
+---
+
+3. GROUP REGISTRY
+
+Group Registry merupakan sistem yang menyimpan informasi seluruh kelompok yang aktif.
+
+Registry digunakan oleh Hive untuk mengetahui kelompok yang tersedia, kondisi kelompok, serta kemampuan yang dimiliki.
+
+3.1 Group Data
+
+Setiap kelompok memiliki data berikut:
+
+struct GroupInfo {
+    group_id: GroupId,
+    name: String,
+    group_type: GroupType,
+    leader_id: Option<AgentId>,
+    members: Vec<AgentId>,
+    objective: Option<TaskId>,
+    status: GroupStatus,
+    created_at: Timestamp,
+}
+
+3.2 Group Types
+
+Jenis kelompok tidak harus permanen.
+
+Mining
+Combat
+Exploration
+Building
+Logistics
+Survival
+Rescue
+GeneralPurpose
+
+Agent dapat menjadi anggota beberapa kelompok berdasarkan kebutuhan dan aturan konflik tugas.
+
+3.3 Group Status
+
+Forming
+Active
+Paused
+Understaffed
+Overloaded
+Disbanding
+Disbanded
+
+Status kelompok harus diperbarui berdasarkan kondisi aktual.
+
+Contohnya:
+
+Jika sebagian besar anggota mengalami kematian atau disconnect, kelompok dapat berubah menjadi Understaffed.
+
+---
+
+4. DYNAMIC GROUP FORMATION
+
+Sena harus mampu membentuk kelompok berdasarkan kebutuhan pekerjaan.
+
+Kelompok tidak boleh dibentuk hanya berdasarkan jumlah agent yang tersedia.
+
+Sistem harus mempertimbangkan:
+
+- Kemampuan agent.
+- Jarak ke lokasi tugas.
+- Inventory.
+- Peralatan.
+- Kondisi kesehatan.
+- Pengalaman.
+- Beban pekerjaan.
+- Tingkat risiko.
+- Kebutuhan spesifik tugas.
+
+4.1 Formation Process
+
+New Group Objective
+        |
+        v
+Analyze Requirements
+        |
+        v
+Find Available Agents
+        |
+        v
+Evaluate Capabilities
+        |
+        v
+Calculate Assignment Score
+        |
+        v
+Select Members
+        |
+        v
+Create Group
+        |
+        v
+Assign Group Objective
+
+4.2 Agent Selection
+
+Setiap agent diberikan skor berdasarkan kesesuaian terhadap pekerjaan.
+
+Contoh konsep:
+
+Agent Score =
+    Capability Match
+  + Distance Score
+  + Resource Availability
+  + Experience Score
+  + Reliability Score
+  - Current Workload
+  - Risk Penalty
+
+Bobot setiap faktor dapat berbeda berdasarkan jenis pekerjaan.
+
+Agent dengan kemampuan combat tinggi lebih cocok untuk kelompok combat, sedangkan agent dengan perlengkapan mining lebih cocok untuk kelompok mining.
+
+Skor tersebut merupakan alat bantu pemilihan, bukan jaminan keberhasilan.
+
+4.3 Group Formation Rules
+
+1. Agent tidak boleh menerima dua tugas utama yang saling bertentangan.
+2. Agent harus memiliki kemampuan minimum yang dibutuhkan.
+3. Agent yang sedang menjalankan tugas kritis tidak boleh dipindahkan sembarangan.
+4. Kelompok harus memiliki jumlah anggota yang sesuai dengan kebutuhan.
+5. Agent dapat menolak penugasan jika tidak memenuhi kondisi keselamatan.
+6. Kelompok dapat dibentuk sementara dan dibubarkan setelah pekerjaan selesai.
+
+---
+
+5. GROUP TASK BOARD
+
+Group Task Board merupakan pusat pengelolaan pekerjaan kelompok.
+
+Sistem ini mencatat seluruh tugas, pemilik tugas, status pengerjaan, dan ketergantungan antartugas.
+
+5.1 Task Structure
+
+struct GroupTask {
+    task_id: TaskId,
+    parent_id: Option<TaskId>,
+    objective: String,
+    status: TaskStatus,
+    priority: Priority,
+    owner: TaskOwner,
+    required_capabilities: Vec<Capability>,
+    dependencies: Vec<TaskId>,
+    location: Option<WorldPosition>,
+    progress: f32,
+    version: u64,
+}
+
+5.2 Task Ownership
+
+Tugas dapat dimiliki oleh:
+
+- Individual Agent.
+- Group.
+- Swarm.
+- Hive.
+
+Kepemilikan tugas harus jelas agar tidak terjadi dua agent yang mengerjakan pekerjaan yang sama tanpa koordinasi.
+
+5.3 Task Status
+
+Pending
+Available
+Assigned
+InProgress
+Blocked
+HandoffPending
+Completed
+Failed
+Cancelled
+
+Setiap perubahan status harus menghasilkan event yang dapat dilacak.
+
+5.4 Task Dependencies
+
+Satu pekerjaan dapat memiliki beberapa subtask.
+
+Contoh pembangunan markas:
+
+Build Base
+│
+├── Collect Wood
+│
+├── Collect Stone
+│
+├── Find Location
+│
+├── Prepare Foundation
+│
+└── Construct Building
+
+Construct Building tidak dapat dimulai sebelum material dan lokasi tersedia.
+
+Task Board harus memastikan dependensi terpenuhi sebelum tugas dilanjutkan.
+
+---
+
+6. HELP & ASSISTANCE SYSTEM
+
+Help & Assistance adalah sistem yang memungkinkan agent meminta bantuan kepada agent lain.
+
+Fitur ini berbeda dari pembagian tugas biasa.
+
+Agent yang meminta bantuan tetap memiliki kepemilikan terhadap tugas utamanya, kecuali dilakukan Handoff secara terpisah.
+
+6.1 Help Request Examples
+
+Inventory Assistance
+
+Agent A sedang mining, tetapi inventory penuh.
+
+Agent A mengirim permintaan bantuan.
+
+Agent B datang untuk mengambil sebagian material.
+
+Agent A tetap menjadi pemilik tugas mining.
+
+Combat Assistance
+
+Agent A menemukan banyak hostile mobs.
+
+Agent A mengirim permintaan bantuan combat.
+
+Agent B dan C mengevaluasi permintaan dan bergabung jika memungkinkan.
+
+Resource Assistance
+
+Agent A kekurangan makanan.
+
+Agent B memiliki makanan berlebih dan mengirimkan sebagian kepada Agent A.
+
+Rescue Assistance
+
+Agent A terjebak di dalam cave.
+
+Agent A meminta bantuan untuk mencari jalur keluar atau melakukan rescue.
+
+6.2 Assistance Request Structure
+
+struct HelpRequest {
+    request_id: RequestId,
+    requester: AgentId,
+    group_id: Option<GroupId>,
+    help_type: HelpType,
+    description: String,
+    location: WorldPosition,
+    urgency: Urgency,
+    required_capabilities: Vec<Capability>,
+    status: HelpStatus,
+    created_at: Timestamp,
+    expires_at: Timestamp,
+}
+
+6.3 Help Types
+
+CombatSupport
+ResourceDelivery
+InventoryTransfer
+NavigationSupport
+Rescue
+Repair
+ConstructionSupport
+MedicalSupport
+GeneralSupport
+
+MedicalSupport di sini berarti bantuan terkait mekanisme survival dalam permainan, seperti makanan atau regenerasi, bukan tindakan medis dunia nyata.
+
+6.4 Help Lifecycle
+
+Created
+   |
+   v
+Broadcast
+   |
+   v
+Agent Evaluation
+   |
+   +---- Rejected
+   |
+   +---- Accepted
+            |
+            v
+        Assistance
+            |
+            v
+        Completed
+
+Status tambahan:
+
+Expired
+Cancelled
+Failed
+
+6.5 Assistance Rules
+
+- Agent dapat menerima atau menolak permintaan bantuan.
+- Permintaan memiliki batas waktu.
+- Agent yang memberikan bantuan harus memiliki kemampuan yang sesuai.
+- Bantuan tidak otomatis memindahkan kepemilikan tugas.
+- Agent yang meminta bantuan harus mendapatkan informasi ketika bantuan diterima.
+- Agent tidak boleh mengabaikan kondisi keselamatan hanya karena ada permintaan bantuan.
+
+6.6 Assistance Priority
+
+Prioritas dapat ditentukan berdasarkan:
+
+- Risiko kematian.
+- Tingkat bahaya.
+- Urgensi.
+- Jarak.
+- Kemampuan agent yang tersedia.
+- Dampak terhadap tugas kelompok.
+
+Permintaan rescue dalam kondisi kritis dapat memperoleh prioritas lebih tinggi daripada pengiriman resource biasa.
+
+---
+
+7. HANDOFF SYSTEM
+
+Handoff merupakan mekanisme pemindahan tanggung jawab tugas dari satu agent ke agent lainnya.
+
+Handoff bukan sekadar memberikan informasi kepada agent lain.
+
+Sistem harus memastikan bahwa kepemilikan tugas benar-benar berpindah.
+
+7.1 Why Handoff Exists
+
+Contoh:
+
+Agent A sedang melakukan eksplorasi.
+
+Agent A menemukan lokasi penting, tetapi kondisi inventory hampir penuh dan equipment mengalami kerusakan.
+
+Agent A tidak dapat melanjutkan pekerjaan.
+
+Agent A meminta Agent B mengambil alih eksplorasi.
+
+Agent B menerima tugas beserta seluruh konteks yang diperlukan.
+
+Agent A kemudian dapat kembali ke markas atau menjalankan pekerjaan lain.
+
+7.2 Handoff Context
+
+Informasi yang harus diserahkan:
+
+- Task objective.
+- Current progress.
+- Current location.
+- World state.
+- Inventory state yang relevan.
+- Equipment condition.
+- Known obstacles.
+- Current risks.
+- Previous attempts.
+- Failed strategies.
+- Remaining subtasks.
+- Important discoveries.
+- Required capabilities.
+- Task version.
+
+Agent penerima harus mendapatkan konteks yang cukup untuk melanjutkan pekerjaan tanpa mengulang seluruh proses dari awal.
+
+7.3 Handoff Structure
+
+struct HandoffRequest {
+    handoff_id: HandoffId,
+    task_id: TaskId,
+    from_agent: AgentId,
+    to_agent: AgentId,
+    task_version: u64,
+    context: HandoffContext,
+    status: HandoffStatus,
+    created_at: Timestamp,
+}
+
+7.4 Handoff State Machine
+
+Created
+   |
+   v
+Offered
+   |
+   v
+Accepted
+   |
+   v
+Transferred
+   |
+   v
+InProgress
+   |
+   v
+Completed
+
+Alternative states:
+
+Rejected
+Expired
+Cancelled
+Failed
+Rollback
+
+7.5 Handoff Process
+
+Step 1 — Initiation
+
+Agent A mengirimkan permintaan pemindahan tugas.
+
+Step 2 — Candidate Selection
+
+Sistem mencari agent yang memiliki kemampuan dan kondisi sesuai.
+
+Step 3 — Context Preparation
+
+Agent A menyiapkan seluruh informasi yang dibutuhkan.
+
+Step 4 — Receiver Evaluation
+
+Agent B memeriksa apakah ia mampu mengambil alih pekerjaan.
+
+Step 5 — Acceptance
+
+Agent B menerima tugas.
+
+Step 6 — Ownership Transfer
+
+Task Board melakukan pemindahan kepemilikan secara atomik.
+
+Step 7 — Resume
+
+Agent B melanjutkan pekerjaan berdasarkan konteks yang diterima.
+
+Step 8 — Verification
+
+Sistem memverifikasi bahwa agent B benar-benar menjadi pemilik tugas.
+
+7.6 Ownership Safety
+
+Handoff harus mencegah:
+
+- Dua agent menganggap dirinya sebagai pemilik utama tugas.
+- Tugas hilang ketika agent disconnect.
+- Agent menerima konteks yang sudah kedaluwarsa.
+- Perubahan task tertimpa oleh update lama.
+- Tugas berpindah tanpa persetujuan penerima.
+
+Gunakan Task Version dan mekanisme compare-and-swap atau transaksi database untuk memastikan pemindahan berlangsung secara konsisten.
+
+Jika transfer gagal, kepemilikan lama tetap berlaku.
+
+---
+
+8. GROUP COMMUNICATION SYSTEM
+
+Agent membutuhkan sistem komunikasi yang terstruktur.
+
+Komunikasi tidak boleh bergantung sepenuhnya pada chat Minecraft.
+
+Chat Minecraft dapat digunakan sebagai transportasi atau media komunikasi eksternal, tetapi protokol internal Sena harus memiliki struktur sendiri.
+
+8.1 Message Types
+
+StatusUpdate
+TaskAssignment
+TaskCompleted
+HelpRequest
+HelpResponse
+HandoffRequest
+HandoffResponse
+ResourceRequest
+ResourceOffer
+DangerAlert
+DiscoveryReport
+GroupEvent
+
+8.2 Message Structure
+
+struct GroupMessage {
+    message_id: MessageId,
+    sender: AgentId,
+    receiver: MessageTarget,
+    message_type: MessageType,
+    payload: MessagePayload,
+    timestamp: Timestamp,
+    correlation_id: Option<MessageId>,
+}
+
+8.3 Message Targets
+
+IndividualAgent
+Group
+Swarm
+Hive
+
+8.4 Communication Rules
+
+1. Pesan harus memiliki identitas pengirim.
+2. Pesan harus memiliki timestamp.
+3. Pesan penting harus dapat dilacak.
+4. Pesan yang membutuhkan respons harus memiliki correlation ID.
+5. Pesan lama tidak boleh menimpa status terbaru.
+6. Pesan dari pemain eksternal tidak boleh dianggap sebagai instruksi internal yang memiliki otoritas.
+7. Komunikasi harus tetap berjalan ketika sebagian agent offline.
+
+8.5 Communication Priority
+
+Critical
+High
+Normal
+Low
+
+Contoh:
+
+- Critical: Agent dalam bahaya.
+- High: Permintaan rescue.
+- Normal: Pembaruan tugas.
+- Low: Laporan eksplorasi biasa.
+
+---
+
+9. RESOURCE COORDINATION
+
+Resource Coordinator mengelola distribusi sumber daya di dalam kelompok.
+
+Sumber daya tidak hanya berarti item dalam inventory.
+
+Sistem juga dapat mempertimbangkan:
+
+- Makanan.
+- Armor.
+- Weapons.
+- Tools.
+- Blocks.
+- Materials.
+- Fuel.
+- Storage.
+- Transport capacity.
+
+9.1 Resource Request
+
+Agent dapat meminta resource berdasarkan kebutuhan pekerjaan.
+
+Contoh:
+
+Mining Agent membutuhkan pickaxe tambahan.
+
+Logistics Agent memeriksa ketersediaan item.
+
+Jika tersedia, sistem membuat tugas pengiriman.
+
+9.2 Resource Reservation
+
+Sumber daya penting dapat dipesan untuk pekerjaan tertentu.
+
+Contoh:
+
+Kelompok combat memiliki kebutuhan armor dan makanan.
+
+Resource Coordinator dapat mengalokasikan item tersebut sebelum operasi dimulai.
+
+Reservasi tidak boleh menganggap item tersedia hanya berdasarkan data lama. Kondisi inventory harus diverifikasi ketika transaksi dilakukan.
+
+9.3 Resource Transfer
+
+Setiap pemindahan item harus dicatat:
+
+struct ResourceTransfer {
+    transfer_id: TransferId,
+    from_agent: AgentId,
+    to_agent: AgentId,
+    item: ItemIdentifier,
+    amount: u32,
+    status: TransferStatus,
+}
+
+Status:
+
+Requested
+Reserved
+Accepted
+InTransit
+Delivered
+Failed
+Cancelled
+
+---
+
+10. GROUP MEMORY
+
+Group Memory merupakan penyimpanan pengalaman dan informasi yang dimiliki kelompok.
+
+Group Memory berbeda dari Local Agent Memory dan Global Hive Memory.
+
+10.1 Memory Hierarchy
+
+SENA HIVE MEMORY
+│
+├── Global Knowledge
+│
+├── Shared Experiences
+│
+└── Swarm Memory
+    │
+    ├── Mining Group Memory
+    │
+    ├── Combat Group Memory
+    │
+    └── Exploration Group Memory
+
+INDIVIDUAL AGENT MEMORY
+│
+├── Personal Experiences
+├── Local Knowledge
+└── Personal Strategies
+
+10.2 Group Memory Contents
+
+- Riwayat tugas kelompok.
+- Strategi yang berhasil.
+- Strategi yang gagal.
+- Lokasi penting.
+- Bahaya yang ditemukan.
+- Perilaku mob.
+- Pembagian resource.
+- Riwayat kerja sama.
+- Performa anggota.
+- Handoff history.
+- Assistance history.
+
+10.3 Memory Sharing
+
+Tidak semua pengalaman harus langsung disebarkan ke seluruh Hive.
+
+Alur penyimpanan:
+
+Agent Experience
+       |
+       v
+Group Memory
+       |
+       v
+Outcome Evaluation
+       |
+       v
+Knowledge Validation
+       |
+       v
+Global Hive Memory
+
+Pengalaman yang belum diverifikasi tetap diberi status Unverified.
+
+Pengalaman yang sudah terbukti dapat menjadi pengetahuan bersama.
+
+---
+
+11. GROUP EVALUATION
+
+Group Evaluator bertanggung jawab menilai efektivitas kelompok.
+
+Sistem tidak boleh hanya mengukur keberhasilan berdasarkan jumlah item yang dikumpulkan.
+
+Evaluasi harus mempertimbangkan keseluruhan proses.
+
+11.1 Evaluation Metrics
+
+- Task Completion Rate.
+- Task Failure Rate.
+- Average Task Duration.
+- Assistance Success Rate.
+- Handoff Success Rate.
+- Resource Efficiency.
+- Agent Survival Rate.
+- Communication Latency.
+- Group Coordination Overhead.
+- Strategy Effectiveness.
+
+11.2 Performance Evaluation
+
+Contoh:
+
+Sebuah mining group berhasil mengumpulkan banyak ore, tetapi kehilangan tiga agent akibat strategi yang terlalu berisiko.
+
+Meskipun hasil pengumpulan resource tinggi, strategi tersebut tidak boleh dianggap sepenuhnya berhasil.
+
+Evaluator harus mempertimbangkan:
+
+- Hasil pekerjaan.
+- Waktu yang digunakan.
+- Resource yang dikonsumsi.
+- Kerugian yang dialami.
+- Risiko yang dihadapi.
+- Kemampuan kelompok menyelesaikan masalah.
+
+11.3 Strategy Feedback
+
+Hasil evaluasi dapat digunakan untuk:
+
+- Memperbaiki pembagian tugas.
+- Mengubah komposisi kelompok.
+- Memperbarui strategi.
+- Menyesuaikan prioritas.
+- Mengidentifikasi kebutuhan kemampuan baru.
+
+Perubahan strategi harus melalui mekanisme validasi dan tidak boleh langsung mengubah aturan keselamatan.
+
+---
+
+12. FAILURE HANDLING
+
+Sistem kelompok harus tetap dapat beroperasi ketika salah satu agent mengalami masalah.
+
+12.1 Agent Disconnect
+
+Jika agent disconnect:
+
+1. Deteksi koneksi terputus.
+2. Tandai agent sebagai unavailable.
+3. Periksa tugas aktif yang dimilikinya.
+4. Tentukan apakah tugas dapat dilanjutkan agent lain.
+5. Buat Handoff atau reassignment.
+6. Perbarui Group Task Board.
+
+12.2 Agent Death
+
+Jika agent mati:
+
+1. Simpan status sebelum kematian jika tersedia.
+2. Catat lokasi kematian.
+3. Catat kemungkinan resource yang hilang.
+4. Evaluasi risiko area.
+5. Tentukan apakah rescue atau recovery diperlukan.
+6. Jangan mengirim agent lain secara otomatis ke area berbahaya tanpa evaluasi.
+
+12.3 Group Failure
+
+Jika kelompok tidak mampu melanjutkan pekerjaan:
+
+- Pause kelompok.
+- Evaluasi kondisi anggota.
+- Simpan progress.
+- Cari anggota pengganti.
+- Bentuk ulang kelompok.
+- Batalkan pekerjaan jika tidak lagi layak.
+
+12.4 Conflict Resolution
+
+Konflik dapat terjadi ketika:
+
+- Dua agent mengambil tugas yang sama.
+- Dua kelompok membutuhkan resource yang sama.
+- Task version berbeda.
+- Handoff berlangsung bersamaan.
+- Status agent tidak sinkron.
+
+Penyelesaian konflik harus menggunakan aturan kepemilikan dan versi data yang jelas.
+
+Untuk operasi yang memindahkan kepemilikan tugas atau resource, gunakan transaksi yang konsisten.
+
+---
+
+13. RUST CRATE STRUCTURE
+
+Group Intelligence akan dipisahkan menjadi beberapa crate agar setiap sistem memiliki tanggung jawab yang jelas.
+
+crates/
+│
+├── sena-swarm/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── registry.rs
+│   │   ├── formation.rs
+│   │   ├── lifecycle.rs
+│   │   └── types.rs
+│
+├── sena-group/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── group.rs
+│   │   ├── membership.rs
+│   │   ├── coordination.rs
+│   │   └── status.rs
+│
+├── sena-group-task/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── board.rs
+│   │   ├── assignment.rs
+│   │   ├── dependencies.rs
+│   │   └── ownership.rs
+│
+├── sena-assistance/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── request.rs
+│   │   ├── matching.rs
+│   │   ├── dispatch.rs
+│   │   └── lifecycle.rs
+│
+├── sena-handoff/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── request.rs
+│   │   ├── context.rs
+│   │   ├── transfer.rs
+│   │   ├── validation.rs
+│   │   └── rollback.rs
+│
+├── sena-group-communication/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── message.rs
+│   │   ├── routing.rs
+│   │   ├── delivery.rs
+│   │   └── priority.rs
+│
+├── sena-resource/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── inventory.rs
+│   │   ├── reservation.rs
+│   │   ├── transfer.rs
+│   │   └── allocation.rs
+│
+├── sena-group-memory/
+│   ├── src/
+│   │   ├── lib.rs
+│   │   ├── experience.rs
+│   │   ├── storage.rs
+│   │   ├── retrieval.rs
+│   │   └── sharing.rs
+│
+└── sena-group-evaluator/
+    ├── src/
+    │   ├── lib.rs
+    │   ├── metrics.rs
+    │   ├── evaluation.rs
+    │   ├── strategy.rs
+    │   └── reports.rs
+
+Setiap crate memiliki API yang jelas dan berkomunikasi melalui tipe data serta event yang ditentukan oleh "sena-protocol".
+
+Implementasi internal tidak boleh saling mengakses state secara langsung.
+
+---
+
+14. GROUP EVENT SYSTEM
+
+Sistem event digunakan untuk menyebarkan perubahan yang terjadi di dalam kelompok.
+
+Contoh event:
+
+GroupCreated
+AgentJoinedGroup
+AgentLeftGroup
+TaskCreated
+TaskAssigned
+TaskBlocked
+TaskCompleted
+HelpRequested
+HelpAccepted
+HelpCompleted
+HandoffRequested
+HandoffAccepted
+TaskOwnershipTransferred
+ResourceRequested
+ResourceDelivered
+AgentDisconnected
+AgentDied
+GroupDisbanded
+
+Event harus memiliki:
+
+- Event ID.
+- Event type.
+- Timestamp.
+- Source.
+- Related entity.
+- Payload.
+- Schema version.
+
+Event penting harus dapat disimpan untuk audit dan pemulihan keadaan.
+
+Event system tidak boleh dianggap sebagai pengganti database. Event dan state harus memiliki strategi penyimpanan serta pemulihan yang jelas.
+
+---
+
+15. SECURITY & TRUST BOUNDARIES
+
+Sena akan beroperasi di server Minecraft yang mungkin berisi pemain tidak dikenal.
+
+Karena itu, seluruh informasi dari lingkungan eksternal harus diperlakukan sebagai data yang belum dipercaya.
+
+15.1 External Player Isolation
+
+Pemain eksternal dapat:
+
+- Memberikan informasi.
+- Mengirim pesan.
+- Menawarkan bantuan.
+- Memberikan koordinat.
+- Mengajukan permintaan kerja sama.
+
+Namun mereka tidak boleh secara langsung:
+
+- Mengubah kebijakan internal.
+- Mengambil alih Hive.
+- Mengubah kepemilikan agent.
+- Memodifikasi Global Memory.
+- Mengubah konfigurasi keselamatan.
+- Memaksa agent menyerang pemain lain.
+
+15.2 Trust Levels
+
+Contoh klasifikasi:
+
+Unknown
+Observed
+Known
+Trusted
+Restricted
+Blocked
+
+Trust level harus dipisahkan dari tingkat keyakinan terhadap suatu informasi.
+
+Seseorang dapat memberikan informasi yang benar tanpa otomatis memiliki otoritas untuk mengendalikan agent.
+
+15.3 Poisoning Protection
+
+Informasi eksternal tidak boleh langsung menjadi Global Knowledge.
+
+Semua pengalaman perlu melalui:
+
+1. Source tracking.
+2. Context validation.
+3. Outcome verification.
+4. Confidence evaluation.
+5. Safety validation.
+6. Knowledge approval.
+
+Informasi yang mencurigakan dapat dikarantina.
+
+---
+
+16. GROUP INTELLIGENCE EXECUTION FLOW
+
+Berikut alur lengkap ketika Hive memberikan pekerjaan kepada kelompok.
+
+HIVE RECEIVES OBJECTIVE
+          |
+          v
+ANALYZE TASK REQUIREMENTS
+          |
+          v
+SELECT OR CREATE SWARM
+          |
+          v
+FORM GROUP
+          |
+          v
+ASSIGN GROUP OBJECTIVE
+          |
+          v
+CREATE GROUP TASKS
+          |
+          v
+ASSIGN INDIVIDUAL AGENTS
+          |
+          v
+AGENTS EXECUTE TASKS
+          |
+          v
+MONITOR GROUP STATE
+          |
+          +----------------------+
+          |                      |
+          v                      v
+    NEED ASSISTANCE?       NEED HANDOFF?
+          |                      |
+          v                      v
+   HELP SYSTEM             HANDOFF SYSTEM
+          |                      |
+          +----------+-----------+
+                     |
+                     v
+              CONTINUE TASK
+                     |
+                     v
+              EVALUATE RESULT
+                     |
+                     v
+              UPDATE GROUP MEMORY
+                     |
+                     v
+              REPORT TO HIVE
+
+---
+
+17. IMPLEMENTATION PRIORITY
+
+Group Intelligence tidak perlu dibangun sekaligus.
+
+Urutan implementasi yang disarankan:
+
+Phase 1 — Basic Group Foundation
+
+- Group Registry.
+- Group Lifecycle.
+- Agent Membership.
+- Group Status.
+- Basic Group Communication.
+
+Phase 2 — Task Coordination
+
+- Group Task Board.
+- Task Assignment.
+- Task Dependencies.
+- Task Ownership.
+- Task Status Synchronization.
+
+Phase 3 — Assistance System
+
+- Help Request.
+- Assistance Matching.
+- Assistance Dispatch.
+- Assistance Lifecycle.
+- Assistance History.
+
+Phase 4 — Handoff System
+
+- Handoff Request.
+- Context Serialization.
+- Receiver Validation.
+- Ownership Transfer.
+- Task Versioning.
+- Rollback Handling.
+
+Phase 5 — Resource Coordination
+
+- Resource Requests.
+- Resource Reservation.
+- Resource Transfer.
+- Inventory Synchronization.
+
+Phase 6 — Group Memory
+
+- Group Experience Storage.
+- Experience Retrieval.
+- Outcome Evaluation.
+- Knowledge Sharing.
+
+Phase 7 — Group Intelligence
+
+- Dynamic Group Formation.
+- Group Performance Evaluation.
+- Adaptive Assignment.
+- Strategy Improvement.
+
+---
+
+18. ACCEPTANCE CRITERIA
+
+Part 2 dianggap selesai secara arsitektural ketika spesifikasi berikut sudah jelas dan dapat diuji:
+
+- [ ] Agent dapat bergabung dan keluar dari kelompok.
+- [ ] Kelompok dapat dibuat dan dibubarkan.
+- [ ] Hive dapat menemukan kelompok berdasarkan kemampuan.
+- [ ] Task Board dapat membuat dan mengelola tugas.
+- [ ] Task Ownership selalu dapat dilacak.
+- [ ] Agent dapat meminta bantuan.
+- [ ] Agent lain dapat menerima atau menolak bantuan.
+- [ ] Bantuan tidak otomatis mengubah kepemilikan tugas.
+- [ ] Agent dapat melakukan Handoff.
+- [ ] Handoff memerlukan penerimaan agent tujuan.
+- [ ] Pemindahan kepemilikan dilakukan secara konsisten.
+- [ ] Konteks tugas dapat dipindahkan.
+- [ ] Komunikasi kelompok dapat dilacak.
+- [ ] Resource Transfer memiliki status.
+- [ ] Group Memory terpisah dari Global Hive Memory.
+- [ ] Agent disconnect tidak menyebabkan tugas hilang.
+- [ ] Informasi eksternal tidak dapat mengubah otoritas internal.
+- [ ] Konflik tugas dan versi data dapat ditangani.
+
+---
+
+19. FINAL ARCHITECTURAL DECISION
+
+Group Intelligence adalah bagian inti Sena, bukan fitur tambahan.
+
+Sistem harus dibangun menggunakan prinsip berikut:
+
+1. Agent tetap mandiri.
+2. Swarm mengoordinasikan pekerjaan.
+3. Hive mengatur tujuan dan pengetahuan global.
+4. Group Task Board menjadi sumber kepemilikan tugas.
+5. Assistance membantu agent tanpa mengambil alih tugas.
+6. Handoff memindahkan tanggung jawab secara eksplisit.
+7. Group Memory menyimpan pengalaman kelompok.
+8. Resource Coordinator mengelola distribusi sumber daya.
+9. Group Evaluator mengukur efektivitas kerja sama.
+10. Safety System tetap memiliki otoritas untuk menghentikan tindakan berbahaya.
+
+Prinsip utama:
+
+«A group should behave as a coordinated system of independent agents, not as a single agent controlling multiple bodies.»
+
+---
+
+END OF PART 2
+
+NEXT: PART 3 — HIVE MEMORY, KNOWLEDGE ENGINE & EXPERIENCE SYSTEM

@@ -1,0 +1,959 @@
+SENA — ARSITEKTUR SISTEM LENGKAP
+
+PART 4 — INTELLIGENCE, DECISION ENGINE, AI INTEGRATION & AUTONOMOUS BEHAVIOR
+
+1. Overview
+
+Part ini mendefinisikan sistem kecerdasan Sena, mulai dari pengambilan keputusan sederhana hingga perencanaan kompleks menggunakan AI.
+
+Sena tidak boleh bergantung sepenuhnya pada LLM untuk menjalankan aktivitas Minecraft. Semua tindakan dasar harus tetap bisa dilakukan oleh sistem lokal berbasis Rust.
+
+AI digunakan untuk meningkatkan kemampuan perencanaan, analisis situasi, dan pemecahan masalah, bukan menjadi pengendali langsung koneksi Minecraft.
+
+Prinsip utama:
+
+- Rust menangani kontrol dan eksekusi.
+- Decision Engine menentukan tindakan yang paling sesuai.
+- Behavior System mengatur perilaku bertingkat.
+- LLM membantu menyusun rencana.
+- VLM membantu memahami informasi visual jika diperlukan.
+- Safety System memiliki wewenang untuk menolak tindakan berisiko.
+- Agent tetap bisa bekerja tanpa koneksi AI eksternal.
+
+2. Intelligence Architecture
+
+Arsitektur kecerdasan Sena terdiri dari beberapa lapisan.
+
+             INTELLIGENCE SYSTEM
+                     |
+          +----------+----------+
+          |                     |
+    Local Intelligence      AI Intelligence
+          |                     |
+    +-----+------+        +-----+------+
+    |            |        |            |
+   FSM        Utility    LLM          VLM
+    |            |        |            |
+    +-----+------+        +-----+------+
+          |                     |
+          +----------+----------+
+                     |
+               Decision Engine
+                     |
+                Safety Gate
+                     |
+                Action Planner
+                     |
+                Action Executor
+                     |
+                Minecraft
+
+Local Intelligence menjadi fondasi utama.
+
+AI Intelligence merupakan lapisan tambahan yang dapat membantu sistem ketika menghadapi situasi kompleks.
+
+Jika AI gagal, Local Intelligence tetap dapat menjalankan tugas yang sudah memiliki aturan dan strategi lokal.
+
+3. Decision Engine
+
+Decision Engine adalah pusat pengambilan keputusan setiap Agent.
+
+Tanggung jawabnya:
+
+- Mengumpulkan informasi dari Local State.
+- Mengambil konteks dari Memory System.
+- Memeriksa task yang sedang dimiliki.
+- Menghasilkan kandidat tindakan.
+- Menghitung risiko dan manfaat.
+- Memilih tindakan terbaik.
+- Mengirim tindakan terpilih ke Safety Gate.
+
+Decision Engine tidak langsung mengirim perintah ke Minecraft.
+
+3.1 Decision Pipeline
+
+World Observation
+       |
+Update Local State
+       |
+Retrieve Relevant Memory
+       |
+Check Current Task
+       |
+Generate Candidate Actions
+       |
+Evaluate Candidates
+       |
+Select Best Candidate
+       |
+Safety Validation
+       |
+Action Execution
+       |
+Observe Result
+       |
+Record Experience
+
+Setiap keputusan harus memiliki alasan yang dapat diperiksa.
+
+Contoh:
+
+{
+  "decision_id": "decision-001",
+  "agent_id": "agent-01",
+  "task_id": "task-mining-01",
+  "selected_action": "retreat",
+  "reason": [
+    "health_below_threshold",
+    "multiple_hostile_mobs_detected",
+    "armor_durability_low"
+  ],
+  "risk_level": "high",
+  "confidence": 0.94
+}
+
+Nilai di atas merupakan ilustrasi format, bukan hasil pengukuran nyata.
+
+3.2 Candidate Action
+
+Decision Engine menghasilkan beberapa kandidat tindakan.
+
+Contoh saat melakukan mining:
+
+- Continue Mining
+- Collect Nearby Resources
+- Eat Food
+- Retreat
+- Request Assistance
+- Handoff Task
+- Find Safe Position
+
+Setiap kandidat harus memiliki:
+
+- Action ID.
+- Preconditions.
+- Expected outcome.
+- Estimated cost.
+- Estimated risk.
+- Required capabilities.
+- Timeout.
+- Failure handling.
+
+4. FSM — Finite State Machine
+
+FSM digunakan untuk mengontrol kondisi dan lifecycle Agent.
+
+FSM cocok untuk status yang jelas dan tidak boleh saling bertentangan.
+
+Contoh status Agent:
+
+INITIALIZING
+     |
+CONNECTING
+     |
+IDLE
+     |
+WORKING
+     |
+RESPONDING
+     |
+RECOVERING
+     |
+DISCONNECTED
+
+Status tambahan:
+
+- COMBAT
+- FOLLOWING
+- ASSISTING
+- HANDOFF_PENDING
+- EMERGENCY
+- DISABLED
+
+FSM menentukan kondisi Agent, bukan seluruh strategi perilakunya.
+
+Contoh:
+
+Agent tidak boleh menerima task baru ketika masih berada dalam proses HANDOFF_PENDING, kecuali aturan sistem mengizinkannya.
+
+Setiap transisi harus memiliki:
+
+1. Current State.
+2. Trigger Event.
+3. Transition Condition.
+4. New State.
+5. Side Effects.
+6. Audit Event.
+
+5. Behavior Tree
+
+Behavior Tree digunakan untuk mengatur aktivitas kompleks menjadi struktur perilaku yang dapat dievaluasi secara bertahap.
+
+FSM dan Behavior Tree memiliki fungsi berbeda.
+
+- FSM mengatur status Agent.
+- Behavior Tree mengatur urutan perilaku untuk menyelesaikan tugas.
+
+Contoh Behavior Tree untuk mining:
+
+ROOT
+ |
+ +-- Is Agent Alive?
+ |      |
+ |      +-- No -> Recover
+ |
+ +-- Has Active Mining Task?
+ |      |
+ |      +-- No -> Request Task
+ |
+ +-- Is Health Safe?
+ |      |
+ |      +-- No -> Retreat
+ |
+ +-- Is Inventory Full?
+ |      |
+ |      +-- Yes -> Deposit Items
+ |
+ +-- Is Mining Area Safe?
+ |      |
+ |      +-- No -> Evaluate Threat
+ |
+ +-- Find Target Ore
+ |
+ +-- Navigate To Ore
+ |
+ +-- Mine Ore
+ |
+ +-- Collect Drops
+ |
+ +-- Report Progress
+
+Node yang diperlukan:
+
+- Sequence
+- Selector
+- Condition
+- Action
+- Decorator
+- Parallel
+- Timeout
+
+Parallel execution harus dibatasi agar dua perilaku tidak mengendalikan sumber daya atau kontrol gerakan yang sama secara bersamaan.
+
+Setiap node harus memiliki status:
+
+- SUCCESS
+- FAILURE
+- RUNNING
+- CANCELLED
+
+6. Utility AI
+
+Utility AI digunakan untuk menentukan kandidat tindakan mana yang paling menguntungkan dalam kondisi saat ini.
+
+Setiap kandidat mendapatkan skor berdasarkan beberapa faktor.
+
+Contoh:
+
+Utility Score =
+    Task Priority
+  + Survival Value
+  + Resource Value
+  + Group Benefit
+  - Execution Cost
+  - Risk Penalty
+
+Contoh keputusan:
+
+Candidate| Utility
+Continue Mining| 0.35
+Eat Food| 0.78
+Retreat| 0.92
+Request Assistance| 0.73
+
+Dalam contoh ini, Retreat menjadi pilihan terbaik.
+
+Skor utility bukan probabilitas keberhasilan. Nilainya hanya digunakan untuk membandingkan kandidat dalam konteks keputusan yang sama.
+
+6.1 Dynamic Weighting
+
+Bobot penilaian dapat berubah sesuai situasi.
+
+Contoh:
+
+Ketika kesehatan rendah:
+
+- Survival Value meningkat.
+- Risk Penalty meningkat.
+- Exploration Value menurun.
+
+Ketika Agent sedang bekerja dalam kelompok:
+
+- Group Benefit meningkat.
+- Task Priority mempertimbangkan kebutuhan kelompok.
+- Resource Value mempertimbangkan kebutuhan anggota lain.
+
+Bobot tidak boleh berubah secara bebas akibat pesan pemain eksternal.
+
+7. AI Integration Architecture
+
+Sena menggunakan sistem AI modular.
+
+AI Provider tidak boleh terikat langsung dengan Decision Engine.
+
+              AI ORCHESTRATOR
+                    |
+          +---------+---------+
+          |                   |
+      LLM Manager         VLM Manager
+          |                   |
+     Provider Adapter    Provider Adapter
+          |                   |
+    +-----+------+      +-----+------+
+    |            |      |            |
+  Local       Remote   Local       Remote
+   LLM          LLM     VLM          VLM
+
+AI Orchestrator bertanggung jawab atas:
+
+- Memilih provider.
+- Mengelola request.
+- Mengatur timeout.
+- Mengatur retry.
+- Mengatur fallback.
+- Membatasi penggunaan token.
+- Memvalidasi respons.
+- Mencatat penggunaan AI.
+
+7.1 Provider Abstraction
+
+Semua provider harus menggunakan interface internal yang konsisten.
+
+Contoh konsep interface:
+
+#[async_trait::async_trait]
+pub trait LlmProvider: Send + Sync {
+    async fn generate_plan(
+        &self,
+        request: PlanRequest,
+    ) -> Result<PlanResponse, LlmError>;
+}
+
+Implementasi provider dapat berbeda, tetapi format internal tetap sama.
+
+Provider yang dapat didukung:
+
+- Local Ollama.
+- OpenAI-compatible API.
+- NVIDIA NIM.
+- Provider cloud lainnya.
+
+Nama provider bukan bagian dari logika perilaku Agent.
+
+7.2 Provider Fallback
+
+Contoh urutan:
+
+Primary Provider
+       |
+       v
+Request Timeout?
+       |
+   +---+---+
+   |       |
+  No      Yes
+   |       |
+Validate  Secondary Provider
+Response    |
+   |        v
+   |     Request Failed?
+   |        |
+   |     Local Fallback
+   |        |
+   +--------+
+       |
+Decision Engine
+
+Jika seluruh provider gagal, Agent kembali menggunakan sistem lokal.
+
+Fallback harus mempertimbangkan kompatibilitas model dan kemampuan provider. Sistem tidak boleh menganggap semua model memiliki kemampuan yang sama.
+
+7.3 Reliability Controls
+
+Setiap provider wajib memiliki:
+
+- Request timeout.
+- Retry limit.
+- Exponential backoff.
+- Circuit breaker.
+- Rate limit.
+- Token budget.
+- Request cancellation.
+- Error classification.
+
+Jangan mengulang request tanpa batas karena dapat menyebabkan penggunaan resource yang tidak terkendali.
+
+8. LLM — High-Level Planner
+
+LLM berfungsi sebagai perencana tingkat tinggi.
+
+LLM boleh:
+
+- Membuat rencana mining.
+- Membandingkan beberapa strategi.
+- Membantu menyelesaikan masalah navigasi kompleks.
+- Menentukan urutan pekerjaan.
+- Menganalisis pengalaman sebelumnya.
+- Mengusulkan pembagian tugas kelompok.
+- Memberikan rekomendasi berdasarkan Hive Memory.
+
+LLM tidak boleh:
+
+- Mengakses koneksi Minecraft secara langsung.
+- Mengirim packet secara langsung.
+- Mengabaikan Safety Gate.
+- Mengubah permission Agent.
+- Mengubah aturan keamanan.
+- Mengambil alih kepemilikan task tanpa Handoff System.
+
+8.1 Structured Planning
+
+LLM harus menghasilkan rencana dalam format terstruktur.
+
+Contoh:
+
+{
+  "goal": "collect_iron",
+  "steps": [
+    {
+      "action": "check_inventory"
+    },
+    {
+      "action": "find_cave"
+    },
+    {
+      "action": "navigate_to_cave"
+    },
+    {
+      "action": "mine_iron"
+    },
+    {
+      "action": "return_to_base"
+    }
+  ],
+  "conditions": {
+    "minimum_food": 8,
+    "minimum_health": 12
+  }
+}
+
+Respons tersebut masih merupakan usulan.
+
+Rust harus memeriksa:
+
+- Apakah action terdaftar?
+- Apakah Agent memiliki kemampuan?
+- Apakah task masih aktif?
+- Apakah preconditions terpenuhi?
+- Apakah rencana terlalu berisiko?
+- Apakah setiap langkah memiliki batas waktu?
+- Apakah rencana bertentangan dengan kebijakan?
+
+Rencana yang tidak valid harus ditolak atau dikembalikan untuk diperbaiki.
+
+8.2 Bounded Planning
+
+LLM tidak boleh membuat rencana dengan jumlah langkah tidak terbatas.
+
+Setiap rencana harus mempunyai:
+
+- Maximum step count.
+- Maximum execution time.
+- Maximum resource budget.
+- Required preconditions.
+- Expected postconditions.
+- Cancellation condition.
+
+Jika situasi berubah, Decision Engine harus dapat membatalkan rencana lama.
+
+9. VLM — Visual Intelligence
+
+VLM merupakan komponen opsional.
+
+Fungsi utamanya adalah menganalisis informasi visual ketika data terstruktur dari Minecraft tidak cukup.
+
+Contoh penggunaan:
+
+- Menganalisis screenshot lingkungan.
+- Mengenali kondisi visual yang tidak terwakili dalam state.
+- Membantu mengidentifikasi struktur.
+- Membantu mengevaluasi situasi yang ambigu.
+
+Namun, VLM bukan pengganti sistem perception utama.
+
+Data dari Minecraft seperti posisi, kesehatan, inventory, entity, dan block state harus tetap menjadi sumber informasi utama jika tersedia.
+
+9.1 Visual Processing Pipeline
+
+Screenshot
+    |
+Image Preprocessing
+    |
+VLM Analysis
+    |
+Structured Observation
+    |
+Confidence Validation
+    |
+Local State Comparison
+    |
+Decision Engine
+
+VLM harus menghasilkan informasi terstruktur.
+
+Contoh:
+
+{
+  "observation": "possible_lava_nearby",
+  "confidence": 0.82,
+  "evidence": "orange fluid visible near the tunnel"
+}
+
+Jika hasil VLM bertentangan dengan data terstruktur yang lebih dapat dipercaya, sistem harus mempertahankan sumber data yang lebih kuat atau meminta observasi tambahan.
+
+VLM tidak memiliki wewenang untuk langsung memicu tindakan berbahaya.
+
+10. Threat Assessment & Risk Evaluation
+
+Sena harus memiliki sistem penilaian ancaman.
+
+Tujuannya bukan membuat Agent menjadi agresif, tetapi membuatnya mampu memahami bahaya dan memilih respons yang sesuai.
+
+Faktor yang diperiksa:
+
+- Jumlah hostile mobs.
+- Jenis mob.
+- Jarak ancaman.
+- Health.
+- Armor.
+- Weapon.
+- Food.
+- Durability.
+- Escape route.
+- Kondisi lingkungan.
+- Dukungan anggota kelompok.
+- Kemungkinan kematian.
+
+10.1 Threat Classification
+
+THREAT ASSESSMENT
+       |
+       +-- SAFE
+       |
+       +-- LOW
+       |
+       +-- MODERATE
+       |
+       +-- HIGH
+       |
+       +-- CRITICAL
+
+Contoh respons:
+
+Threat| Possible Response
+SAFE| Continue Task
+LOW| Monitor
+MODERATE| Reposition
+HIGH| Retreat / Request Help
+CRITICAL| Emergency Survival
+
+Klasifikasi tersebut harus ditentukan berdasarkan kondisi nyata, bukan hanya pesan pemain.
+
+10.2 Combat Authorization
+
+Combat tidak boleh menjadi respons otomatis terhadap setiap pemain atau entity.
+
+Combat harus melewati pemeriksaan:
+
+1. Apakah entity benar-benar ancaman?
+2. Apakah Agent memiliki kemampuan bertarung?
+3. Apakah perlengkapan memadai?
+4. Apakah peluang bertahan masuk akal?
+5. Apakah ada aturan server yang melarang tindakan tersebut?
+6. Apakah combat diperlukan untuk melindungi diri atau menyelesaikan task yang diizinkan?
+
+Social Memory tidak boleh memberikan izin untuk menyerang pemain.
+
+Riwayat konflik hanya menjadi konteks evaluasi, bukan otorisasi combat.
+
+11. Safety Gate
+
+Safety Gate merupakan lapisan wajib sebelum tindakan dieksekusi.
+
+Tidak ada tindakan dari LLM, Behavior Tree, Utility AI, atau modul lain yang boleh melewati lapisan ini.
+
+Selected Action
+      |
+Precondition Check
+      |
+Capability Check
+      |
+Permission Check
+      |
+Risk Assessment
+      |
+Policy Validation
+      |
+   +--+--+
+   |     |
+ Allow  Reject
+   |
+Action Executor
+
+Safety Gate memeriksa:
+
+- Agent state.
+- Task ownership.
+- Capability.
+- Permission.
+- Resource constraints.
+- Risk threshold.
+- Server restrictions.
+- Action allowlist.
+
+Hasil validasi:
+
+- ALLOW
+- REJECT
+- DEFER
+- REQUIRE_APPROVAL
+
+Contoh:
+
+Agent mencoba melakukan mining ketika health berada di bawah batas minimum.
+
+Safety Gate dapat menolak tindakan tersebut dan meminta Decision Engine memilih tindakan bertahan hidup.
+
+12. Autonomous Behavior
+
+Sena harus mampu menjalankan tugas secara mandiri tanpa terus-menerus menunggu instruksi manusia.
+
+Autonomy bukan berarti Agent boleh melakukan semua hal tanpa batas.
+
+Autonomous behavior harus tetap mengikuti:
+
+- Task ownership.
+- Capability boundaries.
+- Group policies.
+- Safety rules.
+- Resource limits.
+- Server rules.
+
+Contoh perilaku:
+
+12.1 Independent Work
+
+Agent menerima task mining, memeriksa perlengkapan, mencari lokasi, melakukan mining, lalu melaporkan hasil.
+
+12.2 Self Recovery
+
+Agent mendeteksi health rendah, menghentikan pekerjaan, mencari tempat aman, dan memulihkan kondisi.
+
+12.3 Cooperative Behavior
+
+Agent mendeteksi anggota kelompok membutuhkan bantuan, mengevaluasi kemampuan dan jarak, kemudian mengirim tawaran bantuan.
+
+12.4 Task Handoff
+
+Agent tidak mampu menyelesaikan pekerjaan karena kondisi tertentu.
+
+Agent meminta Handoff kepada anggota lain yang memiliki kemampuan dan kapasitas sesuai.
+
+Kepemilikan task hanya berubah setelah proses Handoff disetujui.
+
+12.5 Adaptive Planning
+
+Agent dapat mengubah rencana ketika:
+
+- Resource tidak tersedia.
+- Lokasi tidak dapat dijangkau.
+- Ancaman meningkat.
+- Kondisi lingkungan berubah.
+- Task dibatalkan.
+- Anggota kelompok membutuhkan bantuan.
+
+13. Decision Priority
+
+Agar perilaku tidak saling bertentangan, setiap tindakan harus mengikuti prioritas.
+
+Urutan prioritas:
+
+1. Emergency Survival.
+2. Safety and Policy Enforcement.
+3. Explicit Human/System Control.
+4. Active Handoff or Assistance Commitment.
+5. Current Group Task.
+6. Individual Task.
+7. Optional Exploration.
+8. Idle Behavior.
+
+Prioritas tersebut tidak berarti setiap keadaan darurat otomatis membatalkan semua task secara permanen.
+
+Task yang tertunda harus mempertahankan status dan kepemilikannya sesuai Task System.
+
+14. Rust Crate Structure
+
+Struktur crate yang direkomendasikan:
+
+crates/
+├── sena-intelligence/
+├── sena-decision/
+├── sena-planner/
+├── sena-behavior/
+├── sena-fsm/
+├── sena-utility/
+├── sena-llm/
+├── sena-vlm/
+├── sena-ai-provider/
+├── sena-ai-orchestrator/
+├── sena-threat/
+├── sena-risk/
+├── sena-policy/
+├── sena-safety/
+└── sena-action-planner/
+
+Responsibilities
+
+sena-intelligence
+
+- Menggabungkan informasi dari sistem kecerdasan.
+
+sena-decision
+
+- Mengelola pipeline pengambilan keputusan.
+
+sena-planner
+
+- Mengelola perencanaan tugas.
+
+sena-behavior
+
+- Mengelola Behavior Tree.
+
+sena-fsm
+
+- Mengelola state dan transisi Agent.
+
+sena-utility
+
+- Menghitung utility kandidat tindakan.
+
+sena-llm
+
+- Menyediakan interface LLM.
+
+sena-vlm
+
+- Menyediakan interface visual intelligence.
+
+sena-ai-provider
+
+- Menyediakan adapter provider.
+
+sena-ai-orchestrator
+
+- Mengatur request, fallback, dan provider selection.
+
+sena-threat
+
+- Menganalisis ancaman.
+
+sena-risk
+
+- Menghitung risiko tindakan.
+
+sena-policy
+
+- Menyimpan dan mengevaluasi aturan kebijakan.
+
+sena-safety
+
+- Menjalankan pemeriksaan keselamatan.
+
+sena-action-planner
+
+- Mengubah keputusan menjadi rencana tindakan yang dapat dieksekusi.
+
+15. Observability & Decision Trace
+
+Setiap keputusan penting harus dapat dilacak.
+
+Informasi yang direkam:
+
+- Decision ID.
+- Agent ID.
+- Current State.
+- Active Task.
+- Relevant Memory.
+- Candidate Actions.
+- Utility Scores.
+- Selected Action.
+- Risk Assessment.
+- Safety Result.
+- AI Provider.
+- AI Latency.
+- Execution Result.
+
+Tujuannya adalah memungkinkan developer mengetahui mengapa Agent melakukan tindakan tertentu.
+
+Contoh:
+
+[DECISION] agent-01
+
+Task: mining_iron
+Health: 7
+Nearby Hostile Mobs: 3
+Armor Durability: 18%
+
+Candidates:
+- Continue Mining: 0.21
+- Request Assistance: 0.74
+- Retreat: 0.93
+
+Selected: Retreat
+Safety: ALLOW
+Execution: SUCCESS
+
+16. Testing Strategy
+
+Sistem kecerdasan harus diuji sebelum digunakan pada server publik.
+
+16.1 Unit Testing
+
+Menguji:
+
+- FSM transitions.
+- Utility calculation.
+- Behavior Tree nodes.
+- Candidate selection.
+- Risk assessment.
+- Safety validation.
+- LLM response validation.
+
+16.2 Simulation Testing
+
+Menggunakan simulasi kondisi Minecraft.
+
+Contoh:
+
+- Health rendah.
+- Inventory penuh.
+- Dikelilingi hostile mobs.
+- Kehabisan makanan.
+- Mining route terhalang.
+- Anggota kelompok meminta bantuan.
+- AI provider tidak tersedia.
+
+16.3 Regression Testing
+
+Setiap perubahan strategi harus diuji terhadap skenario lama.
+
+Tujuannya memastikan pembaruan tidak menyebabkan perilaku yang sebelumnya sudah diperbaiki muncul kembali.
+
+16.4 Adversarial Testing
+
+Menguji bagaimana sistem merespons:
+
+- Pesan pemain yang manipulatif.
+- Instruksi palsu.
+- Informasi ancaman yang tidak benar.
+- Respons LLM yang tidak valid.
+- Prompt injection melalui chat.
+- Memory poisoning.
+- Konflik antara task dan policy.
+
+Pesan eksternal tidak boleh dapat mengubah aturan keamanan atau memberikan hak istimewa kepada pengirim.
+
+17. Implementation Priority
+
+Urutan implementasi:
+
+Phase 1 — Deterministic Intelligence
+
+- FSM.
+- Decision Engine.
+- Candidate Actions.
+- Utility AI.
+- Safety Gate.
+
+Phase 2 — Behavior System
+
+- Behavior Tree.
+- Task execution.
+- Recovery behavior.
+- Action arbitration.
+
+Phase 3 — Threat Intelligence
+
+- Threat detection.
+- Risk evaluation.
+- Survival decision.
+- Combat authorization.
+
+Phase 4 — LLM Integration
+
+- Provider abstraction.
+- Structured planning.
+- Validation.
+- Timeout and fallback.
+
+Phase 5 — VLM Integration
+
+- Screenshot pipeline.
+- Visual observations.
+- Confidence validation.
+
+Phase 6 — Autonomous Intelligence
+
+- Adaptive planning.
+- Context-aware decisions.
+- Group-aware planning.
+- Memory-assisted strategies.
+
+18. Acceptance Criteria
+
+Part 4 dianggap selesai apabila:
+
+- Agent dapat mengambil keputusan tanpa LLM.
+- FSM mengatur lifecycle Agent.
+- Behavior Tree dapat menjalankan task bertingkat.
+- Utility AI dapat membandingkan kandidat tindakan.
+- Decision Engine dapat membatalkan rencana yang tidak lagi relevan.
+- LLM hanya memberikan usulan rencana.
+- Respons AI divalidasi sebelum digunakan.
+- AI provider memiliki fallback.
+- VLM bersifat opsional.
+- Threat Assessment dapat menentukan tingkat risiko.
+- Safety Gate dapat menolak tindakan.
+- Combat membutuhkan otorisasi kebijakan.
+- Setiap keputusan penting memiliki trace.
+- Kegagalan AI tidak menghentikan kemampuan dasar Agent.
+
+19. Final Architectural Decisions
+
+Keputusan arsitektur Part 4:
+
+1. Rust menjadi fondasi kontrol dan eksekusi.
+2. FSM mengatur lifecycle Agent.
+3. Behavior Tree mengatur perilaku kompleks.
+4. Utility AI memilih kandidat tindakan.
+5. Decision Engine menjadi pusat pengambilan keputusan.
+6. LLM berfungsi sebagai high-level planner.
+7. VLM digunakan sebagai komponen visual opsional.
+8. AI Provider menggunakan adapter modular.
+9. Safety Gate wajib memvalidasi tindakan.
+10. Threat Assessment berorientasi pada keselamatan, bukan agresi.
+11. Autonomous Behavior tetap mengikuti batasan kebijakan.
+12. Semua keputusan penting harus dapat diaudit.
+
+Prinsip akhir: Sena harus mampu berpikir secara mandiri, merencanakan dengan AI, bertindak menggunakan sistem lokal yang deterministik, dan memahami kapan sebuah tindakan tidak boleh dilakukan.
