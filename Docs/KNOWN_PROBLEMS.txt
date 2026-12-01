@@ -1,0 +1,155 @@
+SENA — KNOWN PROBLEMS SNAPSHOT
+
+Source of truth: repository root file KNOWN_PROBLEMS.md
+Snapshot date: 2026-12-01
+
+This TXT is a readable snapshot of the existing problem list. It is not a new build/test report. Update KNOWN_PROBLEMS.md first, then refresh this file.
+
+CRITICAL / BLOCKING PRODUCTION
+
+1. Safety Gate not formally verified
+Area: sena-safety/src/gate.rs
+Safety checks exist, but logic has not been formally proven. Potential unsafe actions may pass if a logic bug exists.
+Mitigation in source: unit tests, property-based tests, fuzzing.
+Resolution target in source: M9 / Phase 4, Kani or CBMC.
+
+2. Knowledge revocation is not propagated immediately
+Area: sena-knowledge/src/revocation.rs, sena-memory/src/hierarchy.rs
+Agents may continue using cached revoked knowledge until sync.
+Mitigation in source: short cache TTL and periodic forced sync.
+Target: M6, push-based invalidation through event bus.
+
+3. No distributed implementation
+Area: all crates
+Current system is single-process; no multi-node deployment, leader election, or horizontal scaling.
+Impact: single point of failure and limited scale.
+Target in source: M8, gRPC/NATS distributed architecture.
+
+HIGH
+
+4. LLM planner not fully validated
+Area: sena-llm/src/planner.rs
+Prompt design incomplete, structured parsing fragile, no benchmark against local planners. Framework exists; integration is untested.
+Target: M7, prompt improvements, benchmarks, fallback chains.
+
+5. VLM not implemented
+Area: sena-vlm/src/processor.rs
+Processor exists, but provider integration and screenshot pipeline are missing.
+Target: M7.
+
+6. Strategy learning pipeline untested
+Area: sena-learning/src/
+Candidate generation, testing, rollout, and rollback have not been validated against real experiences.
+Risk: learning may not converge or may promote harmful strategies.
+Target: M7, simulation harness and validation.
+
+7. Combat AI limited
+Area: sena-actions/src/combat_actions.rs, sena-threat/src/
+Basic melee only; no advanced ranged tactics, shield timing, combos, kiting, target priority, or group combat coordination.
+Target: M6–M7.
+
+8. No leader election / failover
+Area: sena-group/src/group.rs, sena-swarm/src/registry.rs
+Leader is manually assigned. If leader dies or disconnects, automatic replacement is unavailable.
+Target: M6.
+
+MEDIUM
+
+9. Complex pathfinding limitations
+Area: sena-navigation/src/pathfinder.rs
+Multi-floor buildings, scaffolding, ladders, water currents, dynamic replanning, and hardcoded stuck thresholds need improvement.
+Target: M6–M7.
+
+10. Simplistic inventory management
+Area: sena-actions/src/inventory_actions.rs, sena-resource/src/
+Missing auto-crafting chains, shulker/bundle handling, smart sorting, and keep-N-stack rules.
+Target: M6.
+
+11. Limited cross-group coordination
+Area: sena-swarm/src/registry.rs, sena-group-communication/src/
+Limited swarm coordination, no inter-group resource sharing, incomplete cross-group dependencies, and communication mainly within groups.
+Target: M6–M8.
+
+12. Arbitrary knowledge validation thresholds
+Area: sena-knowledge/src/validation.rs, sena-config/src/settings.rs
+Confidence threshold 0.7 has not been empirically tuned; no A/B testing; trust/confidence separation not empirically validated.
+Target: M7.
+
+13. Vector search not implemented
+Area: sena-retrieval/src/search.rs
+Only structured metadata search; no embedding-based semantic similarity.
+Target: M7.
+
+14. Communication reliability gaps
+Area: sena-group-communication/src/delivery.rs
+Critical messages lack ACK, retry with exponential backoff is incomplete, and message ordering is not guaranteed.
+Target: M6.
+
+LOW
+
+15. No hot reload for config/strategies
+Area: sena-config/src/loader.rs, sena-strategy/src/strategy.rs
+Changes require Agent restart.
+Target: M9.
+
+16. No web dashboard
+Area: not implemented
+No real-time view of agents, groups, decisions, and metrics.
+Target: M8.
+
+17. Limited error recovery
+Area: sena-agent/src/runtime.rs, sena-decision/src/engine.rs
+Some error paths may leave undefined state; no automatic panic restart via supervisor; decision engine may deadlock if all candidates fail Safety Gate.
+Target: M6.
+
+18. No benchmark suite
+Area: not implemented
+No automated performance regression detection.
+Target: M6, cargo bench and CI alerts.
+
+19. No CI/CD pipeline
+Area: repository
+GitHub Actions for tests, formatting, clippy, and audit are not configured.
+Target: M6.
+
+ARCHITECTURAL TRADE-OFFS — NOT BUGS
+
+- Rust-only core, AI optional: more manual code, but deterministic and auditable.
+- Event-driven + commands: more boilerplate, but clear audit trail and replay.
+- Three-tier memory: complexity for isolation and privacy.
+- Mandatory Safety Gate: adds latency but is non-negotiable.
+- LLM as planner only: less direct AI control, lower risk.
+- SQLite default: not distributed, but simple embedded storage for initial scale.
+- Avoiding heavy reflection/macros: more verbose, better compile-time safety.
+
+RESOLVED ITEMS LISTED IN SOURCE
+
+The source file marks foundational implementation as present for:
+- 40-crate workspace.
+- Configuration.
+- Observability.
+- Protocol.
+- Agent runtime.
+- Navigation.
+- Action system.
+- Decision engine.
+- AI framework.
+- Swarm/group.
+- Memory/learning.
+- Storage.
+
+"Resolved" in the source means the foundation/framework exists. It does not prove every feature is end-to-end tested or production-ready.
+
+VERIFICATION BEFORE CLOSING A PROBLEM
+
+1. Identify affected crates/files.
+2. Create a reproducible test.
+3. Run cargo fmt --check.
+4. Run cargo check --workspace.
+5. Run cargo test --workspace.
+6. Add integration tests for cross-crate behavior.
+7. Record test result, commit, and verified version.
+8. Update KNOWN_PROBLEMS.md as the source of truth.
+9. Refresh this TXT snapshot if needed.
+
+Do not close a problem merely because code was changed; close it after its fix is verified.
