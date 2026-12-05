@@ -2,7 +2,7 @@
 
 use std::io::Write;
 
-use sena_config::{load_config, validate_config, SenaConfig, SecretString};
+use sena_config::{load_config, validate_config, SecretString, SenaConfig};
 
 fn write_config(name: &str, contents: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(name);

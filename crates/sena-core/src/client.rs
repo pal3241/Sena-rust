@@ -55,6 +55,7 @@ pub enum ConnectionState {
     JoiningWorld,
     Synchronizing,
     Ready,
+    Disconnecting,
     RetryWait,
     Failed,
     Disabled,
@@ -67,6 +68,34 @@ impl ConnectionState {
 
     pub fn is_terminal(self) -> bool {
         matches!(self, Self::Failed | Self::Disabled)
+    }
+
+    pub fn can_transition_to(self, next: Self) -> bool {
+        use ConnectionState::*;
+        matches!(
+            (self, next),
+            (Disconnected, Connecting | Disabled)
+                | (
+                    Connecting,
+                    Authenticating | JoiningWorld | RetryWait | Failed | Disconnected | Disabled
+                )
+                | (
+                    Authenticating,
+                    JoiningWorld | RetryWait | Failed | Disconnected | Disabled
+                )
+                | (
+                    JoiningWorld,
+                    Synchronizing | RetryWait | Failed | Disconnected | Disabled
+                )
+                | (
+                    Synchronizing,
+                    Ready | RetryWait | Failed | Disconnected | Disabled
+                )
+                | (Ready, Disconnecting | Failed | Disabled)
+                | (Disconnecting, Disconnected | Failed)
+                | (RetryWait, Connecting | Failed | Disconnected | Disabled)
+                | (Failed, Connecting | Disconnected | Disabled)
+        )
     }
 }
 

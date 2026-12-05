@@ -115,11 +115,12 @@ impl TaskRepository for SqliteTaskRepository {
     }
 
     async fn list(&self) -> Result<Vec<TaskRecord>, CoreError> {
-        let rows =
-            sqlx::query("SELECT id, agent_id, status, payload, created_at FROM tasks ORDER BY created_at")
-                .fetch_all(&self.pool)
-                .await
-                .map_err(storage_error)?;
+        let rows = sqlx::query(
+            "SELECT id, agent_id, status, payload, created_at FROM tasks ORDER BY created_at",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(storage_error)?;
 
         rows.into_iter().map(row_to_task).collect()
     }

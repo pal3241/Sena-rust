@@ -52,8 +52,10 @@ impl ActionStatus {
             ) | (
                 Self::Validating,
                 Self::Ready | Self::Rejected | Self::Failed | Self::Cancelled
-            ) | (Self::Ready, Self::Running | Self::Deferred | Self::Cancelled)
-                | (Self::Deferred, Self::Ready | Self::Cancelled)
+            ) | (
+                Self::Ready,
+                Self::Running | Self::Deferred | Self::Cancelled
+            ) | (Self::Deferred, Self::Ready | Self::Cancelled)
                 | (
                     Self::Running,
                     Self::Succeeded

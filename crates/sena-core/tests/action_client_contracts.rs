@@ -76,11 +76,8 @@ fn only_ready_state_is_ready() {
 
 #[test]
 fn results_carry_a_trace_id() {
-    let result = sena_core::ActionResult::new(
-        ActionId::new(),
-        ActionStatus::Succeeded,
-        TraceId::new(),
-    );
+    let result =
+        sena_core::ActionResult::new(ActionId::new(), ActionStatus::Succeeded, TraceId::new());
     assert_eq!(result.status, ActionStatus::Succeeded);
     assert!(!result.trace_id.to_string().is_empty());
 }
