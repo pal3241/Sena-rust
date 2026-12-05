@@ -1,17 +1,8 @@
 [package]
 name = "sena-assistance"
-version = { workspace = true }
-edition = { workspace = true }
-license = { workspace = true }
-rust-version = { workspace = true }
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-sena-core = { path = "../sena-core" }
-sena-group = { path = "../sena-group" }
-tokio = { workspace = true }
-serde = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
-parking_lot = { workspace = true }
-chrono = { workspace = true }
-uuid = { workspace = true }

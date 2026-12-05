@@ -1,19 +1,8 @@
 [package]
 name = "sena-actions"
-version = { workspace = true }
-edition = { workspace = true }
-license = { workspace = true }
-rust-version = { workspace = true }
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-sena-core = { path = "../sena-core" }
-sena-client = { path = "../sena-client" }
-sena-perception = { path = "../sena-perception" }
-sena-navigation = { path = "../sena-navigation" }
-tokio = { workspace = true }
-serde = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
-parking_lot = { workspace = true }
-uuid = { workspace = true }
-chrono = { workspace = true }

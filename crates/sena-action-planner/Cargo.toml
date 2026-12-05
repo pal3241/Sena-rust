@@ -1,19 +1,8 @@
 [package]
 name = "sena-action-planner"
-version = { workspace = true }
-edition = { workspace = true }
-license = { workspace = true }
-rust-version = { workspace = true }
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-sena-core = { path = "../sena-core" }
-sena-decision = { path = "../sena-decision" }
-sena-safety = { path = "../sena-safety" }
-sena-risk = { path = "../sena-risk" }
-sena-observability = { path = "../sena-observability" }
-tokio = { workspace = true }
-serde = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
-chrono = { workspace = true }
-uuid = { workspace = true }

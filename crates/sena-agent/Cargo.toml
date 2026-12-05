@@ -1,33 +1,8 @@
 [package]
 name = "sena-agent"
-version = { workspace = true }
-edition = { workspace = true }
-license = { workspace = true }
-rust-version = { workspace = true }
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-sena-core = { path = "../sena-core" }
-sena-protocol = { path = "../sena-protocol" }
-sena-config = { path = "../sena-config" }
-sena-observability = { path = "../sena-observability" }
-sena-perception = { path = "../sena-perception" }
-sena-navigation = { path = "../sena-navigation" }
-sena-actions = { path = "../sena-actions" }
-sena-decision = { path = "../sena-decision" }
-sena-intelligence = { path = "../sena-intelligence" }
-sena-fsm = { path = "../sena-fsm" }
-sena-behavior = { path = "../sena-behavior" }
-sena-utility = { path = "../sena-utility" }
-sena-policy = { path = "../sena-policy" }
-sena-safety = { path = "../sena-safety" }
-sena-memory = { path = "../sena-memory" }
-sena-experience = { path = "../sena-experience" }
-tokio = { workspace = true }
-async-trait = { workspace = true }
-serde = { workspace = true }
-thiserror = { workspace = anyhow = { workspace = true }
-parking_lot = { workspace = true }
-dashmap = { workspace = true }
-tracing = { workspace = true }
-uuid = { workspace = true }
-chrono = { workspace = true }

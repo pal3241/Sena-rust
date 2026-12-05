@@ -34,3 +34,5 @@ logs/
 *.so
 *.dylib
 *.dll
+# Superpowers working state
+.superpowers/

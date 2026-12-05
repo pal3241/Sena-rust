@@ -1,18 +1,8 @@
 [package]
 name = "sena-group-evaluator"
-version = { workspace = true }
-edition = { workspace = true }
-license = { workspace = true }
-rust-version = { workspace = true }
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-sena-core = { path = "../sena-core" }
-sena-group = { path = "../sena-group" }
-sena-group-memory = { path = "../sena-group-memory" }
-tokio = { workspace = true }
-serde = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
-parking_lot = { workspace = true }
-chrono = { workspace = true }
-uuid = { workspace = true }

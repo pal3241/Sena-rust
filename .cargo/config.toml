@@ -1,0 +1,5 @@
+[build]
+# Azalea 0.16 uses `generic_const_exprs`, which the installed nightly's new
+# trait solver mis-infers (E0284 in azalea-core/azalea-entity). The old solver
+# compiles it correctly. Nightly is required by Azalea regardless.
+rustflags = ["-Znext-solver=no"]

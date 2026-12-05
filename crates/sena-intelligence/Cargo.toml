@@ -1,27 +1,8 @@
 [package]
 name = "sena-intelligence"
-version = { workspace = true }
-edition = { workspace = true }
-license = { workspace = true }
-rust-version = { workspace = true }
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-sena-core = { path = "../sena-core" }
-sena-decision = { path = "../sena-decision" }
-sena-fsm = { path = "../sena-fsm" }
-sena-behavior = { path = "../sena-behavior" }
-sena-utility = { path = "../sena-utility" }
-sena-llm = { path = "../sena-llm" }
-sena-vlm = { path = "../sena-vlm" }
-sena-ai-orchestrator = { path = "../sena-ai-orchestrator" }
-sena-threat = { path = "../sena-threat" }
-sena-risk = { path = "../sena-risk" }
-sena-safety = { path = "../sena-safety" }
-sena-observability = { path = "../sena-observability" }
-tokio = { workspace = true }
-serde = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
-parking_lot = { workspace = true }
-chrono = { workspace = true }
-uuid = { workspace = true }

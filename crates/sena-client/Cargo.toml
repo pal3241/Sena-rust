@@ -1,29 +1,8 @@
 [package]
 name = "sena-client"
-version = { workspace = true }
-edition = { workspace = true }
-license = { workspace = true }
-rust-version = { workspace = true }
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-sena-core = { path = "../sena-core" }
-sena-protocol = { path = "../sena-protocol" }
-sena-config = { path = "../sena-config" }
-sena-observability = { path = "../sena-observability" }
-tokio = { workspace = true }
-async-trait = { workspace = true }
-serde = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
-parking_lot = { workspace = true }
-tracing = { workspace = true }
-uuid = { workspace = true }
-chrono = { workspace = true }
-azalea = { version = "0.38", features = ["tokio"] }
-azalea-client = { version = "0.38", features = ["tokio"] }
-azalea-protocol = { version = "0.38", features = ["tokio"] }
-azalea-world = { version = "0.38", features = ["tokio"] }
-azalea-entity = { version = "0.38", features = ["tokio"] }
-azalea-inventory = { version = "0.38", features = ["tokio"] }
-azalea-pathfinder = { version = "0.38", features = ["tokio"] }
-bevy_ecs = "0.15"
