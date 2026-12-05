@@ -63,7 +63,7 @@ bitflags = "2.6"
 
 # Config
 config = { version = "0.14", features = ["toml", "env"] }
-figment = { version = "0.11", features = ["toml", "env", "serde"] }
+figment = { version = "0.10", features = ["toml", "env"] }
 
 # Storage
 sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "chrono", "uuid", "migrate"] }
