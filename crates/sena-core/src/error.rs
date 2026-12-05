@@ -2,6 +2,8 @@
 
 use thiserror::Error;
 
+use crate::client::ClientError;
+
 #[derive(Debug, Error)]
 pub enum CoreError {
     #[error("invalid input for {field}: {reason}")]
@@ -20,7 +22,7 @@ pub enum CoreError {
     CapabilityMissing { capability: String },
 
     #[error("client error: {0}")]
-    Client(String),
+    Client(#[from] ClientError),
 
     #[error("storage error: {0}")]
     Storage(String),
