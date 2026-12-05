@@ -3,3 +3,5 @@
 # trait solver mis-infers (E0284 in azalea-core/azalea-entity). The old solver
 # compiles it correctly. Nightly is required by Azalea regardless.
 rustflags = ["-Znext-solver=no"]
+# Parallel linking has crashed lld on this device; two jobs is stable.
+jobs = 2
