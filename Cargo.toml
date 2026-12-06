@@ -105,4 +105,4 @@ codegen-units = 1
 
 [patch.crates-io]
 # Fix rsa feature issue for azalea 0.16.0+mc26.1 - use local patched version with pkcs1v15
-azalea-crypto = { path = "local_patches/azalea-crypto-fixed/azalea-crypto-0.16.0+mc26.1" }
+azalea-crypto = { path = "/data/data/com.termux/files/home/senaProject/local_patches/azalea-crypto-0.16.0+mc26.1" }
