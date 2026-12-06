@@ -16,7 +16,9 @@ use sena_core::{
 };
 use tokio::sync::watch;
 
+use crate::command::execute_on_client;
 use crate::connection::ConnectionManager;
+use crate::observation::{observe_client, ObservationCache};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ConnectionStatus {
@@ -80,6 +82,7 @@ pub struct AzaleaClientAdapter {
     /// a dedicated thread. This sender asks that thread to stop.
     stop: StdMutex<Option<tokio::sync::oneshot::Sender<()>>>,
     thread: StdMutex<Option<ThreadHandle<()>>>,
+    cache: ObservationCache,
 }
 
 impl AzaleaClientAdapter {
@@ -89,7 +92,19 @@ impl AzaleaClientAdapter {
             client: Arc::new(StdMutex::new(None)),
             stop: StdMutex::new(None),
             thread: StdMutex::new(None),
+            cache: ObservationCache::new(),
         }
+    }
+
+    fn client_handle(&self) -> Result<Client, ClientError> {
+        if self.connection_state() != ConnectionState::Ready {
+            return Err(ClientError::NotConnected);
+        }
+        self.client
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+            .ok_or(ClientError::NotConnected)
     }
 
     fn manager(&self) -> std::sync::MutexGuard<'_, ConnectionManager> {
@@ -347,19 +362,22 @@ impl MinecraftClientAdapter for AzaleaClientAdapter {
     }
 
     async fn observe(&self) -> Result<WorldObservation, ClientError> {
-        if self.connection_state() != ConnectionState::Ready {
-            return Err(ClientError::NotConnected);
+        let client = self.client_handle()?;
+        match observe_client(&client) {
+            Ok(observation) => {
+                self.cache.store(observation);
+                Ok(self.cache.snapshot())
+            }
+            Err(error) => {
+                self.cache.mark_stale();
+                Err(error)
+            }
         }
-        Ok(WorldObservation::empty())
     }
 
     async fn execute(&self, command: ClientCommand) -> Result<ClientCommandResult, ClientError> {
-        if self.connection_state() != ConnectionState::Ready {
-            return Err(ClientError::NotConnected);
-        }
-        Err(ClientError::Unsupported(format!(
-            "command execution is not wired in this build: {command:?}"
-        )))
+        let client = self.client_handle()?;
+        execute_on_client(&client, command)
     }
 
     fn connection_state(&self) -> ConnectionState {

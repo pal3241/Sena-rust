@@ -4,7 +4,12 @@
 //! `MinecraftClientAdapter` boundary uses Sena types.
 
 pub mod adapter;
+pub mod command;
 pub mod connection;
+pub mod mock;
+pub mod observation;
 
 pub use adapter::AzaleaClientAdapter;
 pub use connection::ConnectionManager;
+pub use mock::MockClientAdapter;
+pub use observation::ObservationCache;
