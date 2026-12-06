@@ -2,8 +2,11 @@
 
 use std::sync::Arc;
 
-use sena_core::{ActionPlan, ActionRequest, RiskLevel, SafetyContext, SafetyDecision};
+use sena_core::{ActionPlan, ActionRequest, RiskLevel};
 use sena_policy::{PolicyDecision, PolicyEngine};
+
+pub use sena_core::SafetyContext;
+pub use sena_core::SafetyDecision;
 
 /// Safety gate that evaluates every action before execution.
 ///
