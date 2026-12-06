@@ -1,8 +1,8 @@
 //! Contract tests for action lifecycle and the client adapter boundary.
 
 use sena_core::{
-    ActionId, ActionPlan, ActionRequest, ActionStatus, AgentId, ClientCommand, ConnectionState,
-    TraceId, WorldObservation, WorldPosition,
+    ActionId, ActionPlan, ActionRequest, ActionStatus, AgentId, Capability, ClientCommand,
+    ConnectionState, TraceId, WorldObservation, WorldPosition,
 };
 
 #[test]
@@ -38,7 +38,7 @@ fn invalid_transitions_are_rejected() {
 #[test]
 fn requests_and_plans_are_constructible_with_safe_defaults() {
     let agent = AgentId::new();
-    let request = ActionRequest::new(agent, "move_to");
+    let request = ActionRequest::new(agent, Capability::Move).with_action_type("move_to");
     assert_eq!(request.agent_id, agent);
     assert_eq!(request.action_type, "move_to");
     assert!(request.task_id.is_none());
