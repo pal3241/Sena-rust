@@ -6,3 +6,5 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+sena-core = { path = "../sena-core" }
+serde = { workspace = true }

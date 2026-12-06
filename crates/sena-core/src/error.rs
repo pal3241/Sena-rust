@@ -27,6 +27,9 @@ pub enum CoreError {
     #[error("storage error: {0}")]
     Storage(String),
 
+    #[error("unsupported operation: {0}")]
+    Unsupported(String),
+
     #[error("serialization error: {0}")]
     Serialization(String),
 
