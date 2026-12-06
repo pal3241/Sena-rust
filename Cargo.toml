@@ -77,7 +77,7 @@ glam = "0.28"
 candle-core = "0.8"
 tokenizers = "0.20"
 
-# Minecraft client
+# Minecraft client (crates.io: 0.16.0+mc26.1, protocol 775 for 1.21.4)
 azalea = "=0.16.0"
 
 # Networking
@@ -102,3 +102,7 @@ debug = true
 opt-level = 3
 lto = true
 codegen-units = 1
+
+[patch.crates-io]
+# Fix rsa feature issue for azalea 0.16.0+mc26.1 - use local patched version with pkcs1v15
+azalea-crypto = { path = "local_patches/azalea-crypto-fixed/azalea-crypto-0.16.0+mc26.1" }
