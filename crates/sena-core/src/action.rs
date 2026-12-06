@@ -91,6 +91,29 @@ pub enum RiskLevel {
     Critical,
 }
 
+/// Decision returned by the policy engine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyDecision {
+    Allow,
+    Reject { reason: String },
+    RequireApproval { reason: String },
+}
+
+/// Decision returned by the mandatory safety gate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SafetyDecision {
+    /// The action is allowed to proceed.
+    Allow,
+    /// The action is rejected and must not execute.
+    Reject { reason: String },
+    /// The action requires human operator approval.
+    RequireApproval { reason: String },
+    /// The action is deferred and may be retried later.
+    Defer { reason: String },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FailurePolicy {
@@ -164,32 +187,41 @@ pub struct ActionRequest {
     pub agent_id: AgentId,
     pub task_id: Option<TaskId>,
     pub module_id: Option<ModuleId>,
+    pub capability: Capability,
     pub action_type: String,
     pub parameters: serde_json::Value,
     pub created_at: DateTime<Utc>,
     pub deadline: Option<DateTime<Utc>>,
     pub priority: Priority,
+    pub risk: RiskLevel,
     pub cancellation_token: Option<Uuid>,
     pub requested_by: RequestedBy,
     pub context_version: u64,
 }
 
 impl ActionRequest {
-    pub fn new(agent_id: AgentId, action_type: impl Into<String>) -> Self {
+    pub fn new(agent_id: AgentId, capability: Capability) -> Self {
         Self {
             action_id: ActionId::new(),
             agent_id,
             task_id: None,
             module_id: None,
-            action_type: action_type.into(),
+            capability,
+            action_type: String::new(),
             parameters: serde_json::Value::Null,
             created_at: Utc::now(),
             deadline: None,
             priority: Priority::Normal,
+            risk: RiskLevel::Safe,
             cancellation_token: None,
             requested_by: RequestedBy::DecisionEngine,
             context_version: 0,
         }
+    }
+
+    pub fn with_action_type(mut self, action_type: impl Into<String>) -> Self {
+        self.action_type = action_type.into();
+        self
     }
 
     pub fn with_priority(mut self, priority: Priority) -> Self {
@@ -197,8 +229,23 @@ impl ActionRequest {
         self
     }
 
+    pub fn with_risk(mut self, risk: RiskLevel) -> Self {
+        self.risk = risk;
+        self
+    }
+
     pub fn with_deadline(mut self, deadline: DateTime<Utc>) -> Self {
         self.deadline = Some(deadline);
+        self
+    }
+
+    pub fn with_cancellation_token(mut self, token: Uuid) -> Self {
+        self.cancellation_token = Some(token);
+        self
+    }
+
+    pub fn with_task(mut self, task_id: TaskId) -> Self {
+        self.task_id = Some(task_id);
         self
     }
 }
@@ -300,4 +347,14 @@ impl ActionResult {
         self.evidence.push(evidence);
         self
     }
+}
+
+/// Context passed to the safety gate for evaluating an action.
+/// Contains runtime information such as operator approval consent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafetyContext {
+    /// Whether a human operator has consented to this action.
+    pub approval_consent: bool,
+    /// Optional trace ID for audit logging.
+    pub trace_id: Option<TraceId>,
 }
